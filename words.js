@@ -2,7 +2,7 @@
 export const WORDS = {
   en: {
     other: '日本語', undo: 'Undo', redo: 'Redo', flip: 'Mirror', reset: 'Stand', poses: 'Poses', adjust: 'Adjust', save: 'Save',
-    stage: 'Figure. Drag a point to move the body, drag beside it to turn the view.', search: 'Search poses', category: 'Category', kind: 'Kind', all: 'All poses', every: 'All kinds',
+    stage: 'Figure. Drag a point to move the body, drag beside it to turn the view.', search: 'Search poses', grip: 'Panel height', category: 'Category', kind: 'Kind', all: 'All poses', every: 'All kinds',
     count: n => `${n} poses`, none: 'No pose found. Try another word.', missing: t => t ? `Not shown: ${t}` : 'Props are not shown',
     woman: 'Woman', man: 'Man', doll: 'Body', bones: 'Skeleton', limits: 'Keep joints within their normal range', part: 'Body part', choose: 'Choose a part',
     hint: 'You can also drag the points on the figure.', white: 'White background', png: 'Save picture (PNG)', stick: 'Save stick figure (PNG)', json: 'Save pose file (JSON)', open: 'Open pose file',
@@ -16,7 +16,7 @@ export const WORDS = {
   },
   ja: {
     other: 'English', undo: '戻す', redo: 'やり直す', flip: '左右反転', reset: '直立', poses: 'ポーズ', adjust: '調整', save: '保存',
-    stage: '人物。点をつかむと体が動き、それ以外の場所をなぞると向きが変わります。', search: 'ポーズをさがす', category: '分類', kind: '種類', all: 'すべてのポーズ', every: 'すべての種類',
+    stage: '人物。点をつかむと体が動き、それ以外の場所をなぞると向きが変わります。', search: 'ポーズをさがす', grip: '操作画面の高さ', category: '分類', kind: '種類', all: 'すべてのポーズ', every: 'すべての種類',
     count: n => `${n}件`, none: '見つかりませんでした。別の言葉でさがしてください。', missing: t => t ? `${t}は出ません` : '道具は出ません',
     woman: '女性', man: '男性', doll: '体', bones: '骨格', limits: '関節をふつうの範囲に保つ', part: '動かす場所', choose: '場所を選ぶ',
     hint: '人物の点をつかんでも動かせます。', white: '背景を白にする', png: '絵を保存（PNG）', stick: '棒人間を保存（PNG）', json: 'ポーズを保存（JSON）', open: '保存したポーズを開く',

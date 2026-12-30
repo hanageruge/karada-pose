@@ -12,7 +12,7 @@ button:disabled { opacity: .4; cursor: default }
 button[aria-pressed=true] { background: var(--pick); border-color: var(--pick); color: var(--on-pick) }
 :focus-visible { outline: 3px solid var(--pick); outline-offset: 2px }
 main { flex: 1; min-height: 0; display: flex }
-#stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage); overflow: hidden }
+#stage { position: relative; flex: 1; min-width: 0; min-height: 0; background: var(--stage); overflow: hidden; container-type: size }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; -webkit-user-select: none; user-select: none }
 #marks { pointer-events: none }
 #loading, #note { position: absolute; left: 50%; translate: -50% 0; margin: 0; padding: 6px 14px; border-radius: 6px; background: var(--page); max-width: calc(100% - 24px); width: max-content }
@@ -20,6 +20,7 @@ main { flex: 1; min-height: 0; display: flex }
 #tools { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; display: flex; gap: 6px }
 #tools button { white-space: nowrap }
 aside { width: 380px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line) }
+#grip { display: none }
 nav { display: flex }
 nav button { flex: 1; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; color: var(--soft) }
 nav button[aria-selected=true] { border-color: var(--pick); color: var(--ink); font-weight: 600 }
@@ -38,7 +39,14 @@ input[type=search] { width: 100%; background: var(--field) }
 .turn { display: grid; grid-template-columns: 1fr auto; margin-bottom: 4px } .turn output { font-variant-numeric: tabular-nums } .turn input { grid-column: 1 / -1; width: 100%; height: 36px; margin: 0; accent-color: var(--pick) }
 .wide { display: block; width: 100%; margin: 8px 0 }
 @media (max-width: 760px) and (orientation: portrait) {
-  main { flex-direction: column } #stage { flex: 11 }
-  aside { flex: 9; width: auto; border-left: 0; border-top: 1px solid var(--line) }
+  main { flex-direction: column }
+  /* --panel is the share of the height below the title. The figure keeps 150 px, the panel its grip and tabs. */
+  aside { --least: calc(73px + env(safe-area-inset-bottom)); flex: 0 0 clamp(var(--least), var(--panel, 45%), calc(100% - 150px)); width: auto; border-left: 0; border-top: 1px solid var(--line); overflow: hidden }
+  #stage { flex: 1 }
+  #grip { display: grid; place-items: center; flex: none; height: 28px; cursor: ns-resize } #grip::before { content: ''; width: 44px; height: 5px; border-radius: 3px; background: var(--soft) }
+  #grip:focus-visible { outline-offset: -3px }
+  #grip, nav, nav button { touch-action: none; -webkit-user-select: none; user-select: none }
+  nav, #grip { cursor: ns-resize }
 }
 @media (max-height: 480px) { header { padding-block: 0 } aside { width: 320px } }
+@container (max-height: 219.9px) { #marks, #tools { display: none } }

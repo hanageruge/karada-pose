@@ -53,14 +53,19 @@ function fit(c, dir, pts, share) {
   c.position.copy(at).addScaledVector(dir, far - at.dot(dir)); c.lookAt(at); c.updateMatrixWorld(); return at
 }
 const facing = view => new V().setFromSphericalCoords(1, Math.PI / 2 - .14, view * Math.PI / 180)
+let home = null
+const tight = () => stage.clientHeight < 220 // room for the figure alone, see style.css
 function frame(view) {
   const dir = view === undefined ? cam.position.clone().sub(orbit.target).normalize() : facing(view)
-  orbit.target.copy(fit(cam, dir, figure.points(3), Math.max(.5, 1 - 130 / stage.clientHeight))); orbit.update(); refresh()
+  orbit.target.copy(fit(cam, dir, figure.points(3), tight() ? .88 : Math.max(.5, 1 - 130 / stage.clientHeight))); orbit.update(); refresh()
+  home = { at: orbit.target.clone(), far: cam.position.distanceTo(orbit.target) }
 }
+// A view that was moved closer or aside stays as it is when the space changes.
+const moved = () => home && (home.at.distanceTo(orbit.target) > .01 || Math.abs(cam.position.distanceTo(orbit.target) / home.far - 1) > .02)
 new ResizeObserver(() => {
   const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return
-  const r = Math.min(devicePixelRatio, 2); gl.setPixelRatio(r); gl.setSize(W, H, false); marks.width = W * r; marks.height = H * r; cam.aspect = W / H; cam.setViewOffset(W, H, 0, 26, W, H) // the buttons need the lowest strip
-  if (figure) { frame(); draw() }
+  const r = Math.min(devicePixelRatio, 2); gl.setPixelRatio(r); gl.setSize(W, H, false); marks.width = W * r; marks.height = H * r; cam.aspect = W / H; cam.setViewOffset(W, H, 0, tight() ? 0 : 26, W, H) // the buttons need the lowest strip
+  if (figure) { moved() ? refresh() : frame(); draw() }
 }).observe(stage)
 
 // ---------- history
@@ -89,7 +94,7 @@ const ray = new T.Raycaster(); let drag = null
 const at = e => { const b = stage.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top } }
 const onPlane = (e, plane) => { const p = at(e); ray.setFromCamera(new T.Vector2(p.x / stage.clientWidth * 2 - 1, 1 - p.y / stage.clientHeight * 2), cam); return ray.ray.intersectPlane(plane, new V()) }
 stage.addEventListener('pointerdown', e => {
-  if (!figure || drag || e.target !== canvas || e.button || !e.isPrimary) return
+  if (!figure || drag || tight() || e.target !== canvas || e.button || !e.isPrimary) return
   const p = at(e), most = e.pointerType === 'mouse' ? 16 : 28; let best, near = 1e9
   for (const h of HANDLES) { const q = screen(h.at(figure.body)), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < most && d + q.z * 40 < near) { near = d + q.z * 40; best = h } }
   if (!best) return
@@ -240,6 +245,26 @@ const tab = id => { for (const t of TABS) { $(t).hidden = t !== id; $('tab-' + t
 TABS.forEach((t, i) => { $('tab-' + t).onclick = () => tab(t); $('tab-' + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(i + d) % 3]; tab(n); $('tab-' + n).focus() } } })
 
 globalThis.karadaPose = { get figure() { return figure }, HANDLES, screen, refresh, take } // for trying things out in the console
+
+// ---------- on a phone: the panel's grip and its tabs drag the panel up and down
+const main = document.querySelector('main'), aside = document.querySelector('aside'), upright = matchMedia('(max-width: 760px) and (orientation: portrait)'), HALF = 45
+function panel(to) {
+  aside.style.setProperty('--panel', Math.min(100, Math.max(0, to)) + '%') // style.css keeps it within its limits
+  $('grip').setAttribute('aria-valuenow', Math.round(share()))
+}
+const share = () => 100 * aside.offsetHeight / main.clientHeight, low = () => aside.offsetHeight < 130
+let pull = null, pulled = false
+for (const e of [$('grip'), document.querySelector('nav')]) {
+  e.addEventListener('pointerdown', p => { pulled = false; if (upright.matches && p.isPrimary && !p.button) pull = { id: p.pointerId, y: p.clientY, h: aside.offsetHeight, on: false } })
+  e.addEventListener('click', c => { if (pulled) { c.stopPropagation(); c.preventDefault(); pulled = false } else if (upright.matches && (e.id === 'grip' || low())) panel(e.id !== 'grip' || low() || share() > HALF + 5 ? HALF : 100) }, true)
+}
+addEventListener('pointermove', p => {
+  if (p.pointerId !== pull?.id) return
+  const d = pull.y - p.clientY; if (!pull.on && Math.abs(d) < 6) return
+  pull.on = pulled = true; panel(100 * (pull.h + d) / main.clientHeight)
+})
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, p => { if (p.pointerId === pull?.id) { if (pull.on && low()) panel(0); pull = null } })
+$('grip').onkeydown = e => { const to = { ArrowUp: share() + 5, ArrowDown: share() - 5, Home: 0, End: 100 }[e.key]; if (to !== undefined) { e.preventDefault(); panel(to) } }
 
 // ---------- start
 speak(); tab('poses'); buttons(); $('loading').textContent = w.loading
