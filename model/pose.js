@@ -1044,7 +1044,7 @@ export class Body {
     const fold = this.limits ? 149 : 151, reachOf = (s, a, b) => { const { lock, cap } = this.limits ? this.state(pose, 'shin' + s) : {}, far = t => Math.sqrt(a * a + b * b + 2 * a * b * Math.cos(t * D)); return lock ? [far(bendOf(lock)), far(bendOf(lock))] : [far(Math.min(fold, cap ?? fold)), (a + b) * .999] }
     for (let k = 0; k < 80; k++) { // the pelvis stays within what the legs can stretch and fold
       this.solve(pose); let moved = 0
-      for (const f of keep) { const to = f.p.clone().sub(this.at('upperleg01.' + f.s)), [a, b] = this.len['leg' + f.s], d = to.length(), over = d - clamp(d, ...reachOf(f.s, a, b)); if (Math.abs(over) > 1e-5) { pose.root.addScaledVector(to.normalize(), over); moved = 1 } }
+      for (const f of keep) { const to = f.p.clone().sub(this.at('upperleg01.' + f.s)), [a, b] = this.len['leg' + f.s], d = to.length(), over = d - clamp(d, ...reachOf(f.s, a, b)); if (Math.abs(over) > 1e-5) { pose.root.addScaledVector(to.normalize(), over); this.solve(pose); moved = 1 } }
       if (!moved) break
     }
     const noted = this.hits; this.hits = []

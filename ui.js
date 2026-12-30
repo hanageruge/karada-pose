@@ -39,8 +39,8 @@ const screen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 
 function drawMarks() {
   const c = marks.getContext('2d'), r = marks.width / stage.clientWidth; c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, 9999, 9999)
   for (const h of HANDLES) {
-    const p = screen(h.at(figure.body)), on = h.id === part
-    c.beginPath(); c.arc(p.x, p.y, on ? 9 : h.small ? 5 : 6.5, 0, 7); c.fillStyle = on ? '#2456c7' : 'rgba(255,255,255,.75)'; c.fill(); c.lineWidth = 2; c.strokeStyle = on ? '#fff' : 'rgba(29,31,35,.7)'; c.stroke()
+    const p = screen(h.at(figure.body)), on = h.id === part, all = h.id === 'pelvis' // this one carries the whole body
+    c.beginPath(); c.arc(p.x, p.y, on ? 9 : h.small ? 5 : all ? 8 : 6.5, 0, 7); c.fillStyle = all ? '#f08c00' : on ? '#2456c7' : 'rgba(255,255,255,.75)'; c.fill(); c.lineWidth = 2; c.strokeStyle = on ? '#fff' : 'rgba(29,31,35,.7)'; c.stroke()
   }
 }
 /** Places a camera so that all points fit; `share` = part of the picture they may fill. */

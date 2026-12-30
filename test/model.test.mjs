@@ -26,6 +26,12 @@ test('the English screen has no Japanese, and both languages have the same words
 })
 for (const who of ['woman', 'man']) {
   const f = people[who]
+  test(who + ': Stand is on the floor, and pulling the pelvis up does not bend the knees', () => {
+    const low = () => f.points().reduce((m, v, i) => i % 3 === 1 ? Math.min(m, v) : m, 9), up = () => f.body.at('root')
+    f.setPose({ key: 'stand' }); assert.ok(Math.abs(low()) < .002); const from = up()
+    f.drag('pelvis', from.clone().add(new Vector3(0, .2, 0))); assert.ok(Math.abs(up().y - from.y) < .01, String(up().y - from.y)); assert.ok(Math.abs(low()) < .005)
+    f.drag('pelvis', from.clone().add(new Vector3(0, -.2, 0))); assert.ok(Math.abs(up().y - from.y + .2) < .02)
+  })
   test(who + ': poses open, stand on the floor, and come back from JSON', () => {
     for (let i = 0; i < poses.length; i += 40) {
       f.setPose(poses[i], { quick: true }); f.toFloor(); const p = f.points(); let lo = Infinity; for (let k = 1; k < p.length; k += 3) lo = Math.min(lo, p[k])

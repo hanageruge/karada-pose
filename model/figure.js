@@ -130,6 +130,7 @@ export class Figure {
     if (mirror) this.pose = this.pose.mirror()
     if (row.key || quick) b.tidy(this.pose); else b.settle(this.pose, () => this.toFloor())
     if (row.key && PRESETS[row.key].steady) { balance(b, this.pose, .04); b.tidy(this.pose) }
+    if (row.key) this.toFloor()
     b.limits = was; b.hits = []
   }
   mirror() { this.pose = this.pose.mirror(); this.body.tidy(this.pose) }

@@ -3,7 +3,8 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 html, body { height: 100%; margin: 0 }
-body { display: flex; flex-direction: column; height: 100dvh; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif }
+body { display: flex; flex-direction: column; height: 100dvh; background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+input { -webkit-user-select: auto; user-select: auto }
 header { display: flex; align-items: center; justify-content: space-between; padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line) }
 h1 { margin: 0; font-size: 1.05rem }
 button, select, input[type=search] { min-height: 44px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); color: inherit; font: inherit; padding: 0 12px }
