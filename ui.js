@@ -1,0 +1,252 @@
+// A small screen for model/figure.js: poses, handles, sliders, pictures.
+import * as T from 'three'
+import { OrbitControls } from './vendor/OrbitControls.js'
+import { Figure, HANDLES } from './model/figure.js'
+import { readFrame, maxBytes } from './model/frame.js'
+import { WORDS } from './words.js'
+
+const $ = id => document.getElementById(id), V = T.Vector3
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+const store = { get: k => { try { return localStorage.getItem('karada-pose-' + k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem('karada-pose-' + k, v) } catch {} } }
+const file = name => new URL('data/' + name, import.meta.url)
+const waiting = new Map(), read = name => { if (!waiting.has(name)) waiting.set(name, fetch(file(name)).then(r => { if (!r.ok) throw Error(name); return r.json() }).catch(e => { waiting.delete(name); throw e })); return waiting.get(name) }
+
+const asked = new URLSearchParams(location.search).get('lang') ?? store.get('lang') ?? (navigator.language?.startsWith('ja') ? 'ja' : 'en')
+let lang = asked === 'ja' ? 'ja' : 'en', w = WORDS[lang], figure, look = 'doll', part = null, rows = [], small
+const bare = id => id.replace(/[LR]$/, ''), partName = id => id === bare(id) ? w.parts[id] : w.side(id.at(-1), w.parts[bare(id)])
+
+// ---------- scene
+const stage = $('stage'), canvas = $('view'), marks = $('marks')
+let gl
+try { gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true }) } catch (e) { $('loading').textContent = w.noGL; throw e }
+gl.setClearColor(0, 0); gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap
+const world = () => { const s = new T.Scene(), sun = new T.DirectionalLight(0xfff7ec, 2.1); s.add(new T.HemisphereLight(0xffffff, 0xa4a4a8, 1.6), sun, sun.target); s.userData.sun = sun; return s }
+const scene = world(), sun = scene.userData.sun, cam = new T.PerspectiveCamera(30, 1, .1, 60)
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .012; Object.assign(sun.shadow.camera, { left: -1.8, right: 1.8, top: 2.2, bottom: -1.8, near: .5, far: 12 })
+const floor = new T.Mesh(new T.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: .25 })); floor.receiveShadow = true; scene.add(floor)
+cam.position.set(1.9, 1.2, 4)
+const orbit = new OrbitControls(cam, canvas); orbit.target.set(0, .8, 0); orbit.minDistance = 1; orbit.maxDistance = 14; orbit.maxPolarAngle = Math.PI * .62; orbit.addEventListener('change', () => refresh())
+/** The light stays a little to the side of the viewer, so that front and back are modelled alike. */
+function light(sun, c, at) { const a = Math.atan2(c.position.x - at.x, c.position.z - at.z) + .5; sun.target.position.set(at.x, .8, at.z); sun.position.set(at.x + 3.6 * Math.sin(a), 4.2, at.z + 3.6 * Math.cos(a)); sun.target.updateMatrixWorld() }
+
+let queued = false
+const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function draw() {
+  queued = false; if (!figure) return
+  figure.update(); light(sun, cam, figure.body.at('root')); gl.render(scene, cam); drawMarks()
+}
+const screen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * stage.clientWidth, y: (1 - q.y) / 2 * stage.clientHeight, z: q.z } }
+function drawMarks() {
+  const c = marks.getContext('2d'), r = marks.width / stage.clientWidth; c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, 9999, 9999)
+  for (const h of HANDLES) {
+    const p = screen(h.at(figure.body)), on = h.id === part
+    c.beginPath(); c.arc(p.x, p.y, on ? 9 : h.small ? 5 : 6.5, 0, 7); c.fillStyle = on ? '#2456c7' : 'rgba(255,255,255,.75)'; c.fill(); c.lineWidth = 2; c.strokeStyle = on ? '#fff' : 'rgba(29,31,35,.7)'; c.stroke()
+  }
+}
+/** Places a camera so that all points fit; `share` = part of the picture they may fill. */
+function fit(c, dir, pts, share) {
+  c.position.copy(dir); c.lookAt(0, 0, 0); c.updateMatrixWorld()
+  const right = new V().setFromMatrixColumn(c.matrixWorld, 0), up = new V().setFromMatrixColumn(c.matrixWorld, 1), v = new V(), y = Math.tan(c.fov * Math.PI / 360) * share, x = y * c.aspect
+  let l = -Infinity, r = l, a = l, b = l, near = l
+  for (let i = 0; i < pts.length; i += 3) { v.fromArray(pts, i); const z = v.dot(dir), h = v.dot(right) / x, k = v.dot(up) / y; l = Math.max(l, z - h); r = Math.max(r, z + h); a = Math.max(a, z - k); b = Math.max(b, z + k); near = Math.max(near, z) }
+  const far = Math.max((l + r) / 2, (a + b) / 2, near + c.near + .02), at = new V().addScaledVector(right, (r - l) * x / 2).addScaledVector(up, (b - a) * y / 2).addScaledVector(dir, new T.Box3().setFromArray(pts).getCenter(v).dot(dir))
+  c.position.copy(at).addScaledVector(dir, far - at.dot(dir)); c.lookAt(at); c.updateMatrixWorld(); return at
+}
+const facing = view => new V().setFromSphericalCoords(1, Math.PI / 2 - .14, view * Math.PI / 180)
+function frame(view) {
+  const dir = view === undefined ? cam.position.clone().sub(orbit.target).normalize() : facing(view)
+  orbit.target.copy(fit(cam, dir, figure.points(3), Math.max(.5, 1 - 130 / stage.clientHeight))); orbit.update(); refresh()
+}
+new ResizeObserver(() => {
+  const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return
+  const r = Math.min(devicePixelRatio, 2); gl.setPixelRatio(r); gl.setSize(W, H, false); marks.width = W * r; marks.height = H * r; cam.aspect = W / H; cam.setViewOffset(W, H, 0, 26, W, H) // the buttons need the lowest strip
+  if (figure) { frame(); draw() }
+}).observe(stage)
+
+// ---------- history
+let past = [], future = [], before = null
+const snap = () => JSON.stringify(figure)
+const begin = () => { before ??= snap() }
+function commit() {
+  const now = snap(); if (before !== null && before !== now) { past.push(before); if (past.length > 60) past.shift(); future = [] }
+  before = null; store.set('pose', now); buttons()
+}
+const change = f => { begin(); f(); commit(); values(); refresh() }
+const buttons = () => { $('undo').disabled = !past.length; $('redo').disabled = !future.length }
+function step(a, b) { if (!a.length) return; b.push(snap()); figure.open(JSON.parse(a.pop())); store.set('pose', snap()); buttons(); chosen(); values(); refresh() }
+$('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past)
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && e.target.type !== 'search') { e.preventDefault(); e.shiftKey ? step(future, past) : step(past, future) } })
+$('flip').onclick = () => change(() => { figure.mirror(); if (part) choose(part.replace(/[LR]$/, c => c === 'L' ? 'R' : 'L')) })
+$('reset').onclick = () => { change(() => figure.setPose({ key: 'stand' })); chosen(); frame() }
+
+let quiet = 0
+function note(text) { $('note').textContent = text; $('note').hidden = !text; clearTimeout(quiet); if (text) quiet = setTimeout(() => note(''), 3000) }
+const HANDLE_OF = { neck: 'head', thorax: 'chest', lumbar: 'chest', upperArm: 'shoulder', girdle: 'shoulder', blade: 'shoulder', foreArm: 'elbow', thigh: 'hip', shin: 'knee' }
+function stops() { const j = figure.stops[0]; if (!j) return note(''); const s = /[a-z][LR]$/.test(j) ? j.at(-1) : '', b = s ? j.slice(0, -1) : j, id = (HANDLE_OF[b] ?? b) + s; if (w.parts[bare(id)]) note(w.stop(partName(id))) }
+
+// ---------- taking hold of the figure
+const ray = new T.Raycaster(); let drag = null
+const at = e => { const b = stage.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top } }
+const onPlane = (e, plane) => { const p = at(e); ray.setFromCamera(new T.Vector2(p.x / stage.clientWidth * 2 - 1, 1 - p.y / stage.clientHeight * 2), cam); return ray.ray.intersectPlane(plane, new V()) }
+stage.addEventListener('pointerdown', e => {
+  if (!figure || drag || e.target !== canvas || e.button || !e.isPrimary) return
+  const p = at(e), most = e.pointerType === 'mouse' ? 16 : 28; let best, near = 1e9
+  for (const h of HANDLES) { const q = screen(h.at(figure.body)), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < most && d + q.z * 40 < near) { near = d + q.z * 40; best = h } }
+  if (!best) return
+  e.stopImmediatePropagation(); orbit.enabled = false; canvas.setPointerCapture(e.pointerId)
+  const from = best.at(figure.body), plane = new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new V()), from)
+  drag = { id: best.id, pointer: e.pointerId, plane, off: from.clone().sub(onPlane(e, plane) ?? from), x: p.x, y: p.y, on: false }; choose(best.id)
+}, true)
+let ahead = null
+addEventListener('pointermove', e => {
+  if (drag?.pointer !== e.pointerId) return
+  const p = at(e); if (!drag.on && Math.hypot(p.x - drag.x, p.y - drag.y) < 5) return
+  if (!drag.on) { drag.on = true; begin() }
+  const go = ahead === null; ahead = onPlane(e, drag.plane)?.add(drag.off) ?? ahead
+  if (go && ahead) requestAnimationFrame(() => { const to = ahead; ahead = null; if (!drag || !to) return; figure.drag(drag.id, to); stops(); values(); refresh() })
+})
+const drop = e => { if (drag?.pointer !== e.pointerId) return; if (drag.on) { if (ahead) figure.drag(drag.id, ahead); commit(); values(); refresh() } ahead = drag = null; orbit.enabled = true }
+addEventListener('pointerup', drop); addEventListener('pointercancel', drop)
+canvas.addEventListener('contextmenu', e => e.preventDefault())
+
+// ---------- sliders
+let turns = []
+function choose(id) { part = id; $('part').value = id ?? ''; sliders(); refresh() }
+function sliders() {
+  turns = part ? figure.controls(part).map(c => {
+    const out = el('output'), input = el('input', { type: 'range', min: Math.round(c.min), max: Math.round(c.max), step: 1 }), unit = c.name === 'grip' ? '%' : '°'
+    const show = skip => { const v = Math.round(c.get()); if (!skip) input.value = v; out.textContent = (v || 0) + unit; input.setAttribute('aria-valuetext', out.textContent) }
+    input.oninput = () => { begin(); figure.body.hits = []; c.set(+input.value); stops(); values(input); refresh() }; input.onchange = () => { commit(); values() }
+    return { input, show, label: el('label', { className: 'turn' }, el('span', { textContent: w.turns[c.name] }), out, input) }
+  }) : []
+  $('sliders').replaceChildren(...turns.map(t => t.label)); values(); $('hint').hidden = !!part
+}
+const values = skip => turns.forEach(t => t.show(t.input === skip))
+$('part').onchange = e => choose(e.target.value || null)
+$('limits').onchange = e => { change(() => { figure.limits = e.target.checked }); sliders() }
+
+// ---------- body and skeleton
+function set(id, names, now, pick) { $(id).replaceChildren(...names.map(n => { const b = el('button', { type: 'button', textContent: w[n], onclick: () => pick(n) }); b.setAttribute('aria-pressed', n === now); return b })) }
+function sets() { set('who', ['woman', 'man'], figure.who, n => n !== figure.who && person(n)); set('look', ['doll', 'bones'], look, n => dress(n)) }
+async function dress(n) {
+  try { if (n === 'bones') await figure.addBones(read) } catch { return note(w.failed) }
+  look = n; figure.skin.visible = n === 'doll'; if (figure.bones) figure.bones.visible = n === 'bones'; sets(); refresh()
+}
+const people = {}
+async function person(who) {
+  note(figure ? w.loading : '')
+  try { people[who] ??= await Figure.load(who, read) } catch (e) { if (!figure) throw e; return note(w.failed) }
+  note(''); const old = figure, frame = old && snap(); figure = people[who]
+  if (old) { scene.remove(old.mesh); figure.body.limits = old.limits; figure.open(JSON.parse(frame)); figure.toFloor() }
+  scene.add(figure.mesh); small = null; pictures.clear(); await dress(look); sliders(); if (old) { past = []; future = []; buttons(); fill() }
+  read(`body-lateral-${who}.json`).then(d => { if (!people[who].fine) { people[who].fine = true; people[who].refineShoulder(d); refresh() } }).catch(() => {}) // without it the shoulder is plainer, nothing else
+}
+
+// ---------- shelf
+const fold = s => s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96))
+let list = { names: { sport: {}, scene: {} }, poses: [] }, found = [], current = null
+const kinds = top => top === 'sports' ? list.names.sport : top === 'daily' ? list.names.scene : null
+const inTop = (r, top) => !top || r.top === top || r.also?.includes(top)
+const inKind = (r, top, kind) => !kind || (top === 'sports' ? r.sub?.includes(kind) : top === 'daily' ? r.scene?.includes(kind) : r.cat === kind)
+function choices() {
+  const top = $('top').value, kind = $('sub').value, option = ([v, t]) => el('option', { value: v, textContent: t })
+  $('top').replaceChildren(...[['', w.all], ...Object.entries(w.tops)].map(option)); $('top').value = top
+  const names = kinds(top), some = names ? Object.entries(names).map(([k, n]) => [k, n[lang][0].toUpperCase() + n[lang].slice(1)]) : top ? Object.entries(w.cats) : []
+  const many = some.filter(([k]) => list.poses.some(r => inTop(r, top) && inKind(r, top, k)))
+  $('sub').replaceChildren(...[['', w.every], ...many].map(option)); $('sub').value = many.some(([k]) => k === kind) ? kind : ''; $('sub').disabled = many.length < 2
+  $('part').replaceChildren(...[['', w.choose], ...HANDLES.map(h => [h.id, partName(h.id)])].map(option)); $('part').value = part ?? ''
+}
+const pictures = new Map(), PAGE = 60
+let shown = 0, more = null, jobs = []
+function fill() {
+  const top = $('top').value, kind = $('sub').value, words = fold($('search').value).split(/\s+/).filter(Boolean)
+  found = list.poses.filter(r => inTop(r, top) && inKind(r, top, kind) && words.every(x => (r.fold ??= fold([r.ja, r.en, r.words].join(' '))).includes(x)))
+  $('count').textContent = found.length ? w.count(found.length) : w.none; $('list').replaceChildren(); shown = 0; jobs = []; page()
+}
+function page() {
+  const next = found.slice(shown, shown + PAGE); shown += next.length
+  $('list').append(...next.map(r => {
+    const c = el('canvas', { width: 200, height: 200 }), b = el('button', { type: 'button', onclick: () => take(r) }, c, el('span', { textContent: r[lang] }))
+    if (r.missing) b.append(el('small', { textContent: w.missing(r.missing[lang]) }))
+    b.dataset.id = r.id; b.setAttribute('aria-pressed', r.id === current); c.row = r; see.observe(c); return b
+  }))
+  more?.disconnect(); if (shown < found.length) { more = new IntersectionObserver(e => e[0].isIntersecting && page(), { root: $('poses'), rootMargin: '400px' }); more.observe($('list').lastElementChild) }
+}
+const see = new IntersectionObserver(all => { for (const e of all) { const i = jobs.indexOf(e.target); if (e.isIntersecting && i < 0) jobs.push(e.target); else if (!e.isIntersecting && i >= 0) jobs.splice(i, 1) } work() }, { root: $('poses') })
+let working = false
+function work() {
+  if (working || !figure) return; working = true
+  requestAnimationFrame(() => { working = false; if (drag) return void setTimeout(work, 300); const c = jobs.shift(); if (!c) return; if (c.isConnected) { see.unobserve(c); picture(c) } work() })
+}
+/** A small picture of a pose, drawn once with a second body. */
+function picture(c) {
+  const { row } = c
+  if (!pictures.has(row.id)) {
+    if (!small) { small = { figure: figure.twin(), scene: world(), cam: new T.PerspectiveCamera(30, 1, .05, 60) }; small.scene.add(small.figure.mesh) }
+    const { figure: f, scene: s, cam: k } = small, was = figure.skin.visible; figure.skin.visible = true
+    f.setPose(row, { quick: true }); f.update(); figure.skin.visible = was
+    const center = fit(k, facing(row.view), f.points(9), .9); light(s.userData.sun, k, center); pictures.set(row.id, shoot(s, k, 200, 200))
+    if (pictures.size > 400) pictures.delete(pictures.keys().next().value)
+  }
+  c.getContext('2d').drawImage(pictures.get(row.id), 0, 0)
+}
+function take(r) {
+  change(() => figure.setPose(r)); current = r.id; try { history.replaceState(null, '', '#' + r.id) } catch {} note(''); chosen(); frame(r.view)
+}
+function chosen() { const id = figure.pose.source[0]; current = id; for (const b of $('list').children) b.setAttribute('aria-pressed', b.dataset.id === id) }
+$('search').oninput = fill; $('top').onchange = () => { $('sub').value = ''; choices(); fill() }; $('sub').onchange = fill
+
+// ---------- saving
+function shoot(s, c, W, H, white) {
+  const t = new T.WebGLRenderTarget(W, H, { samples: 4, colorSpace: T.SRGBColorSpace }), px = new Uint8Array(W * H * 4)
+  gl.setRenderTarget(t); gl.clear(); gl.render(s, c); gl.readRenderTargetPixels(t, 0, 0, W, H, px); gl.setRenderTarget(null); t.dispose()
+  const o = el('canvas', { width: W, height: H }), x = o.getContext('2d'), im = x.createImageData(W, H)
+  for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4)
+  for (let i = 0; i < im.data.length; i += 4) { const a = im.data[i + 3]; if (a && a < 255) for (let k = 0; k < 3; k++) im.data[i + k] = Math.min(255, im.data[i + k] * 255 / a) }
+  x.putImageData(im, 0, 0); if (white) { x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H) }
+  return o
+}
+const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9999) }
+const portrait = () => { figure.update(); const c = new T.PerspectiveCamera(30, .75, .05, 60), k = fit(c, cam.position.clone().sub(orbit.target).normalize(), figure.points(2), .88); light(sun, c, k); return c }
+$('png').onclick = () => { const c = portrait(); floor.visible = false; const o = shoot(scene, c, 1536, 2048, $('white').checked); floor.visible = true; refresh(); o.toBlob(b => save(b, 'pose.png')) }
+/** The 18-point stick figure that pose-guided picture tools read (points and colours of the common COCO layout). */
+$('stick').onclick = () => {
+  const c = portrait(), W = 768, H = 1024, b = figure.body, head = (x, y, z) => b.carry('head', b.H[b.ix.head].clone().add(new V(x, y, z))), sides = names => ['R', 'L'].flatMap(s => names.map(n => b.at(n + s)))
+  const pts = [head(0, .055, .135), b.at('upperarm01.L').lerp(b.at('upperarm01.R'), .5), ...sides(['upperarm01.', 'lowerarm01.', 'wrist.']), ...sides(['upperleg01.', 'lowerleg01.', 'foot.']), head(-.032, .09, .115), head(.032, .09, .115), head(-.075, .07, .02), head(.075, .07, .02)]
+  const turn = figure.pose.world().head, to = c.position.clone().sub(b.at('head')).normalize(), f = new V(0, 0, 1).applyQuaternion(turn).dot(to), l = new V(1, 0, 0).applyQuaternion(turn).dot(to), seen = pts.map(() => true); seen[0] = f > -.15; seen[14] = f > .05 && l < .75; seen[15] = f > .05 && l > -.75; seen[16] = l < .45; seen[17] = l > -.45
+  const colour = i => `hsl(${i * 20} 100% 50%)`, limbs = [[1, 2], [1, 5], [2, 3], [3, 4], [5, 6], [6, 7], [1, 8], [8, 9], [9, 10], [1, 11], [11, 12], [12, 13], [1, 0], [0, 14], [14, 16], [0, 15], [15, 17]]
+  const o = el('canvas', { width: W, height: H }), x = o.getContext('2d'), q = pts.map(p => { const v = p.clone().project(c); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H] }); x.fillRect(0, 0, W, H); x.lineCap = 'round'; x.lineWidth = 9; x.globalAlpha = .6
+  limbs.forEach(([a, b], i) => { if (seen[a] && seen[b]) { x.strokeStyle = colour(i); x.beginPath(); x.moveTo(...q[a]); x.lineTo(...q[b]); x.stroke() } }); x.globalAlpha = 1
+  q.forEach(([a, b], i) => { if (seen[i]) { x.fillStyle = colour(i); x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill() } }); refresh(); o.toBlob(b => save(b, 'pose-stick.png'))
+}
+$('json').onclick = () => save(new Blob([JSON.stringify(figure)], { type: 'application/json' }), 'pose.json')
+$('open').onclick = () => $('file').click()
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return
+  try { if (f.size > maxBytes) throw 0; const p = JSON.parse(await f.text()); readFrame(p); delete p.tool; change(() => figure.open(p)); chosen(); frame() } catch { note(w.badFile) }
+}
+
+// ---------- words and tabs
+function speak() {
+  w = WORDS[lang]; document.documentElement.lang = lang; $('lang').textContent = w.other; $('lang').lang = lang === 'ja' ? 'en' : 'ja'
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = w[e.dataset.t]
+  for (const e of document.querySelectorAll('[data-aria]')) e.setAttribute('aria-label', w[e.dataset.aria])
+  for (const e of document.querySelectorAll('[data-ph]')) e.placeholder = w[e.dataset.ph]
+  choices(); if (figure) { sets(); sliders(); fill() }
+}
+$('lang').onclick = () => { lang = lang === 'ja' ? 'en' : 'ja'; store.set('lang', lang); speak() }
+const TABS = ['poses', 'adjust', 'save']
+const tab = id => { for (const t of TABS) { $(t).hidden = t !== id; $('tab-' + t).setAttribute('aria-selected', t === id); $('tab-' + t).tabIndex = t === id ? 0 : -1 } }
+TABS.forEach((t, i) => { $('tab-' + t).onclick = () => tab(t); $('tab-' + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(i + d) % 3]; tab(n); $('tab-' + n).focus() } } })
+
+globalThis.karadaPose = { get figure() { return figure }, HANDLES, screen, refresh, take } // for trying things out in the console
+
+// ---------- start
+speak(); tab('poses'); buttons(); $('loading').textContent = w.loading
+try {
+  await person('woman')
+  const old = store.get('pose'); if (old && !location.hash) try { const p = JSON.parse(old); readFrame(p); figure.open(p) } catch {}
+  $('loading').remove(); frame(28); list = await read('poses.json'); choices(); fill()
+  const go = () => { const r = list.poses.find(r => r.id === decodeURIComponent(location.hash.slice(1))); if (r && r.id !== current) take(r); else chosen() }
+  addEventListener('hashchange', go); go()
+} catch (e) { console.error(e); if ($('loading')) $('loading').textContent = w.failed; else note(w.failed) }
