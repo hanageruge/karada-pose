@@ -42,6 +42,8 @@ figure.drag('handR', new Vector3(-.3, 1.4, .3))   // metres; +Y up, +Z in front,
 figure.update()                                   // before drawing
 ```
 
+**[How the movement works](docs/how-it-works.md)** explains the order of the calculation, and which values are measured and which are estimated.
+
 | Path | Content |
 |---|---|
 | `model/` | The motion model. `figure.js` is the way in |
