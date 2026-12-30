@@ -1,6 +1,6 @@
 // One row of data/poses.json into a Pose
 import { Pose, JOINTS } from './pose.js'
-export function unpack({source,angles},who){
+export function unpack({source,angles,fist='',handShape},who){
   if(!['woman','man'].includes(who))throw Error(who)
   const v=new DataView(Uint8Array.from(atob(angles),s=>s.charCodeAt(0)).buffer)
   let i=0
@@ -8,6 +8,10 @@ export function unpack({source,angles},who){
   const word=()=>{i+=2;return v.getInt16(i-2,true)}
   const mask=integer(),p=new Pose()
   p.source=[source]
+  for(const s of 'LR'){
+    if(handShape?.[s])p.setHand(s,handShape[s])
+    else if(fist.includes(s))p.setHand(s,'fist')
+  }
   for(const sex of ['woman','man']){
     p.root.y=integer()/1e6
     const pins=word()

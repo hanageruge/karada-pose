@@ -1,15 +1,22 @@
 // A small screen for model/figure.js: poses, handles, sliders, pictures.
 import * as T from 'three'
 import { OrbitControls } from './vendor/OrbitControls.js'
+import { light } from './model/skin.js'
 import { Figure, HANDLES } from './model/figure.js'
 import { readFrame, maxBytes } from './model/frame.js'
+import { hands } from './hand-words.js'
 import { WORDS } from './words.js'
+import { ICONS } from './icons.js'
 
 const $ = id => document.getElementById(id), V = T.Vector3
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
 const store = { get: k => { try { return localStorage.getItem('karada-pose-' + k) } catch { return null } }, set: (k, v) => { try { localStorage.setItem('karada-pose-' + k, v) } catch {} } }
 const file = name => new URL('data/' + name, import.meta.url)
-const waiting = new Map(), read = name => { if (!waiting.has(name)) waiting.set(name, fetch(file(name)).then(r => { if (!r.ok) throw Error(name); return r.json() }).catch(e => { waiting.delete(name); throw e })); return waiting.get(name) }
+const hashes = {}, waiting = new Map(), read = name => { if (!waiting.has(name)) waiting.set(name, fetch(file(name)).then(r => { if (!r.ok) throw Error(name); if (!/^(body-|bones-|rig)/.test(name)) return r.json()
+    return r.arrayBuffer().then(buf => {
+      hashes[name] = crypto.subtle?.digest('SHA-256', buf)
+      return JSON.parse(new TextDecoder().decode(buf))
+    }) }).catch(e => { waiting.delete(name); throw e })); return waiting.get(name) }
 
 const asked = new URLSearchParams(location.search).get('lang') ?? store.get('lang') ?? (navigator.language?.startsWith('ja') ? 'ja' : 'en')
 let lang = asked === 'ja' ? 'ja' : 'en', w = WORDS[lang], figure, look = 'doll', part = null, rows = [], small
@@ -26,14 +33,28 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0
 const floor = new T.Mesh(new T.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: .25 })); floor.receiveShadow = true; scene.add(floor)
 cam.position.set(1.9, 1.2, 4)
 const orbit = new OrbitControls(cam, canvas); orbit.target.set(0, .8, 0); orbit.minDistance = 1; orbit.maxDistance = 14; orbit.maxPolarAngle = Math.PI * .62; orbit.addEventListener('change', () => refresh())
-/** The light stays a little to the side of the viewer, so that front and back are modelled alike. */
-function light(sun, c, at) { const a = Math.atan2(c.position.x - at.x, c.position.z - at.z) + .5; sun.target.position.set(at.x, .8, at.z); sun.position.set(at.x + 3.6 * Math.sin(a), 4.2, at.z + 3.6 * Math.cos(a)); sun.target.updateMatrixWorld() }
-
 let queued = false
 const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+function paint(s,c) {
+  figure.render([s===scene?figure:small.figure], () => gl.render(s,c))
+}
 function draw() {
   queued = false; if (!figure) return
-  figure.update(); light(sun, cam, figure.body.at('root')); gl.render(scene, cam); drawMarks()
+  figure.update(); light(sun, cam, figure.body.at('root'), JSON.stringify([figure, figure.who, look, figure.body.skinSheet.revision, figure.relief?.progress, figure.relief?.axilla]), refresh); paint(scene, cam); drawMarks()
+  if (!figure.requested) {
+    const f=figure, before=()=>f.relief?.progress+' '+f.relief?.axilla
+    let was
+    f.requested=true
+    requestAnimationFrame(()=>import('./model/detail.js').then(m=>m.load(f,read,file,hashes,()=>{
+      if (figure!==f) return
+      refresh()
+      if (f.relief?.progress===1 && was!==before()) {
+        was=before()
+        pictures.clear()
+        for (const c of $('list').querySelectorAll('canvas')) see.observe(c)
+      }
+    })).catch(()=>{}))
+  }
 }
 const screen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * stage.clientWidth, y: (1 - q.y) / 2 * stage.clientHeight, z: q.z } }
 function drawMarks() {
@@ -69,20 +90,42 @@ new ResizeObserver(() => {
 }).observe(stage)
 
 // ---------- history
-let past = [], future = [], before = null
+let past = [], future = [], before = null, mirrored = false
+// Keep old #id links. Overrides refer to the hands after mirroring.
+function link() {
+  const p=figure.pose, id=p.source[0], url=new URL(location.href), q=url.searchParams
+  const row=list.poses.find(r=>r.id===id)
+  if (!row) return
+  const edited=p.handShape.L || p.handShape.R || p.fist.L || p.fist.R || row.fist || row.handShape
+  url.hash=id
+  if (edited || q.has('hands')) q.set('hands',p.handKey())
+  if (mirrored) q.set('mirror','1')
+  else q.delete('mirror')
+  try { if (location.href!==url.href) history.replaceState(null,'',url) } catch {}
+}
 const snap = () => JSON.stringify(figure)
-const begin = () => { before ??= snap() }
+const checkpoint = () => ({data:snap(),mirrored})
+const begin = () => { before ??= checkpoint() }
 function commit() {
-  const now = snap(); if (before !== null && before !== now) { past.push(before); if (past.length > 60) past.shift(); future = [] }
+  const now = snap(); if (before && (before.data !== now || before.mirrored !== mirrored)) { past.push(before); if (past.length > 60) past.shift(); future = [] }
+  const was=before && JSON.parse(before.data)
   before = null; store.set('pose', now); buttons()
+  if (was && (location.hash || was.fist || figure.pose.fist.L || figure.pose.fist.R || mirrored)) link()
 }
 const change = f => { begin(); f(); commit(); values(); refresh() }
 const buttons = () => { $('undo').disabled = !past.length; $('redo').disabled = !future.length }
-function step(a, b) { if (!a.length) return; b.push(snap()); figure.open(JSON.parse(a.pop())); store.set('pose', snap()); buttons(); chosen(); values(); refresh() }
+function step(a, b) {
+  if (!a.length) return
+  b.push(checkpoint())
+  const saved=a.pop()
+  mirrored=saved.mirrored
+  figure.open(JSON.parse(saved.data))
+  store.set('pose', snap()); link(); buttons(); chosen(); values(); refresh()
+}
 $('undo').onclick = () => step(past, future); $('redo').onclick = () => step(future, past)
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && e.target.type !== 'search') { e.preventDefault(); e.shiftKey ? step(future, past) : step(past, future) } })
-$('flip').onclick = () => change(() => { figure.mirror(); if (part) choose(part.replace(/[LR]$/, c => c === 'L' ? 'R' : 'L')) })
-$('reset').onclick = () => { change(() => figure.setPose({ key: 'stand' })); chosen(); frame() }
+$('flip').onclick = () => change(() => { figure.mirror(); mirrored=!mirrored; if (part) choose(part.replace(/[LR]$/, c => c === 'L' ? 'R' : 'L')) })
+$('reset').onclick = () => { change(() => { mirrored=false; figure.setPose({ key: 'stand' }) }); chosen(); frame() }
 
 let quiet = 0
 function note(text) { $('note').textContent = text; $('note').hidden = !text; clearTimeout(quiet); if (text) quiet = setTimeout(() => note(''), 3000) }
@@ -115,18 +158,49 @@ addEventListener('pointerup', drop); addEventListener('pointercancel', drop)
 canvas.addEventListener('contextmenu', e => e.preventDefault())
 
 // ---------- sliders
-let turns = []
+let turns = [], showHands
+const handOpen = $('handOpen'), handPicker = $('handPicker')
+const handText = key => hands[lang][key]
+function closeHands() {
+  handPicker.hidden = true
+  handOpen.setAttribute('aria-expanded',false)
+}
+handOpen.onclick = async () => {
+  if (!handPicker.hidden) return closeHands()
+  const {picker}=await import('./model/hand-picker.js')
+  showHands ??= picker(handPicker,{
+    choose: s => choose('hand'+s),
+    apply: name => change(() => figure.pose.selectHand(part.at(-1),name)),
+    close: () => { closeHands(); handOpen.focus() }
+  })
+  if (!part?.startsWith('hand')) choose('handR')
+  handPicker.hidden=false
+  handOpen.setAttribute('aria-expanded',true)
+  values()
+  handPicker.scrollIntoView({block:'start'})
+}
 function choose(id) { part = id; $('part').value = id ?? ''; sliders(); refresh() }
 function sliders() {
   turns = part ? figure.controls(part).map(c => {
-    const out = el('output'), input = el('input', { type: 'range', min: Math.round(c.min), max: Math.round(c.max), step: 1 }), unit = c.name === 'grip' ? '%' : '°'
-    const show = skip => { const v = Math.round(c.get()); if (!skip) input.value = v; out.textContent = (v || 0) + unit; input.setAttribute('aria-valuetext', out.textContent) }
+    const out = el('output'), input = el('input', { type: 'range', min: Math.round(c.min), max: Math.round(c.max), step: c.step ?? 1 }), unit = c.name === 'grip' ? '%' : '°'
+    const show = skip => { const v = Math.round(c.get()); if (!skip) input.value = c.step ? c.get() : v; out.textContent = (v || 0) + unit; input.setAttribute('aria-valuetext', out.textContent) }
     input.oninput = () => { begin(); figure.body.hits = []; c.set(+input.value); stops(); values(input); refresh() }; input.onchange = () => { commit(); values() }
     return { input, show, label: el('label', { className: 'turn' }, el('span', { textContent: w.turns[c.name] }), out, input) }
   }) : []
+  if (part?.startsWith('hand')) {
+    const s = part.at(-1), label = el('button', { type: 'button', textContent: handText('fist') })
+    label.onclick = () => change(() => { figure.pose.selectHand(s,figure.pose.handName(s)==='fist'?'':'fist') })
+    turns.push({ label, show: () => label.setAttribute('aria-pressed', figure.pose.handName(s)==='fist') })
+  }
   $('sliders').replaceChildren(...turns.map(t => t.label)); values(); $('hint').hidden = !!part
 }
-const values = skip => turns.forEach(t => t.show(t.input === skip))
+const values = skip => {
+  turns.forEach(t => t.show(t.input === skip))
+  if (!part?.startsWith('hand')) closeHands()
+  const s=part?.at(-1), selected=part?.startsWith('hand') && figure.pose.handName(s)
+  handOpen.textContent=[handText('open'),selected && handText(selected)].filter(Boolean).join(' · ')
+  if (!handPicker.hidden) showHands(figure.hands?.picker(figure,null) ?? figure,figure.pose,s,handText)
+}
 $('part').onchange = e => choose(e.target.value || null)
 $('limits').onchange = e => { change(() => { figure.limits = e.target.checked }); sliders() }
 
@@ -138,33 +212,47 @@ async function dress(n) {
   look = n; figure.skin.visible = n === 'doll'; if (figure.bones) figure.bones.visible = n === 'bones'; sets(); refresh()
 }
 const people = {}
+let handKit // one set for the whole visit: the new hands, or the plain ones if they cannot be read
+const load = async who => {
+  const [f, kit] = await Promise.all([Figure.load(who, read), handKit ??= Promise.all([import('./model/hands.js'), read('hands.json')]).then(([m, d]) => m.create(m.validate(d))).catch(e => { console.warn(e); return null })])
+  f.useHands(kit); return f
+}
 async function person(who) {
   note(figure ? w.loading : '')
-  try { people[who] ??= await Figure.load(who, read) } catch (e) { if (!figure) throw e; return note(w.failed) }
+  try { people[who] ??= await load(who) } catch (e) { if (!figure) throw e; return note(w.failed) }
   note(''); const old = figure, frame = old && snap(); figure = people[who]
   if (old) { scene.remove(old.mesh); figure.body.limits = old.limits; figure.open(JSON.parse(frame)); figure.toFloor() }
   scene.add(figure.mesh); small = null; pictures.clear(); await dress(look); sliders(); if (old) { past = []; future = []; buttons(); fill() }
-  read(`body-lateral-${who}.json`).then(d => { if (!people[who].fine) { people[who].fine = true; people[who].refineShoulder(d); refresh() } }).catch(() => {}) // without it the shoulder is plainer, nothing else
 }
 
 // ---------- shelf
 const fold = s => s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96))
 let list = { names: { sport: {}, scene: {} }, poses: [] }, found = [], current = null
-const kinds = top => top === 'sports' ? list.names.sport : top === 'daily' ? list.names.scene : null
+const kinds = top => top === 'sports' ? list.names.sport : top === 'daily' ? list.names.scene : top === 'dance' ? list.names.dance : null
 const inTop = (r, top) => !top || r.top === top || r.also?.includes(top)
-const inKind = (r, top, kind) => !kind || (top === 'sports' ? r.sub?.includes(kind) : top === 'daily' ? r.scene?.includes(kind) : r.cat === kind)
+const inKind = (r, top, kind) => !kind || (top === 'sports' || top === 'dance' ? r.sub?.includes(kind) : top === 'daily' ? r.scene?.includes(kind) : r.cat === kind)
+const picked = { top: '', kind: '' }, svg = (n, o) => { const e = document.createElementNS('http://www.w3.org/2000/svg', n); for (const k in o) e.setAttribute(k, o[k]); return e }
+/** A category button: the icon says it at a glance, the word says it exactly. Pressing the chosen one again clears it. */
+function tile(slot, [value, text]) {
+  const b = el('button', { type: 'button' }), [box, body, line, fill_] = ICONS[value] ?? []
+  if (box) { const s = svg('svg', { viewBox: box, 'aria-hidden': true }); s.append(svg('path', { d: body, class: 'body' }), svg('path', { d: line, class: 'line' }), svg('path', { d: fill_, class: 'prop' })); b.append(s) }
+  b.append(el('span', { textContent: text })); b.setAttribute('aria-pressed', picked[slot] === value); b.dataset.value = value
+  b.onclick = () => { picked[slot] = picked[slot] === value ? '' : value; if (slot === 'top') { picked.kind = ''; $('kinds').scrollLeft = 0 } choices(); fill(); $(slot === 'top' ? 'tops' : 'kinds').querySelector(`[data-value="${value}"]`)?.focus({ preventScroll: true }) }
+  return b
+}
 function choices() {
-  const top = $('top').value, kind = $('sub').value, option = ([v, t]) => el('option', { value: v, textContent: t })
-  $('top').replaceChildren(...[['', w.all], ...Object.entries(w.tops)].map(option)); $('top').value = top
+  const { top, kind } = picked, option = ([v, t]) => el('option', { value: v, textContent: t })
+  $('tops').replaceChildren(...Object.entries(w.tops).map(e => tile('top', e)))
   const names = kinds(top), some = names ? Object.entries(names).map(([k, n]) => [k, n[lang][0].toUpperCase() + n[lang].slice(1)]) : top ? Object.entries(w.cats) : []
   const many = some.filter(([k]) => list.poses.some(r => inTop(r, top) && inKind(r, top, k)))
-  $('sub').replaceChildren(...[['', w.every], ...many].map(option)); $('sub').value = many.some(([k]) => k === kind) ? kind : ''; $('sub').disabled = many.length < 2
+  if (!many.some(([k]) => k === kind)) picked.kind = ''
+  $('kinds').replaceChildren(...many.map(e => tile('kind', e))); $('kinds').hidden = many.length < 2
   $('part').replaceChildren(...[['', w.choose], ...HANDLES.map(h => [h.id, partName(h.id)])].map(option)); $('part').value = part ?? ''
 }
 const pictures = new Map(), PAGE = 60
 let shown = 0, more = null, jobs = []
 function fill() {
-  const top = $('top').value, kind = $('sub').value, words = fold($('search').value).split(/\s+/).filter(Boolean)
+  const { top, kind } = picked, words = fold($('search').value).split(/\s+/).filter(Boolean)
   found = list.poses.filter(r => inTop(r, top) && inKind(r, top, kind) && words.every(x => (r.fold ??= fold([r.ja, r.en, r.words].join(' '))).includes(x)))
   $('count').textContent = found.length ? w.count(found.length) : w.none; $('list').replaceChildren(); shown = 0; jobs = []; page()
 }
@@ -190,21 +278,26 @@ function picture(c) {
     if (!small) { small = { figure: figure.twin(), scene: world(), cam: new T.PerspectiveCamera(30, 1, .05, 60) }; small.scene.add(small.figure.mesh) }
     const { figure: f, scene: s, cam: k } = small, was = figure.skin.visible; figure.skin.visible = true
     f.setPose(row, { quick: true }); f.update(); figure.skin.visible = was
-    const center = fit(k, facing(row.view), f.points(9), .9); light(s.userData.sun, k, center); pictures.set(row.id, shoot(s, k, 200, 200))
+    fit(k, facing(row.view), f.points(9), .9); f.update(); light(s.userData.sun, k, f.body.at('root')); pictures.set(row.id, shoot(s, k, 200, 200))
     if (pictures.size > 400) pictures.delete(pictures.keys().next().value)
   }
   c.getContext('2d').drawImage(pictures.get(row.id), 0, 0)
 }
-function take(r) {
-  change(() => figure.setPose(r)); current = r.id; try { history.replaceState(null, '', '#' + r.id) } catch {} note(''); chosen(); frame(r.view)
+function take(r, query) {
+  change(() => {
+    mirrored=query?.get('mirror')==='1'
+    figure.setPose(r,{mirror:mirrored})
+    if (query?.has('hands')) figure.pose.readHands(query.get('hands'))
+  })
+  link(); note(''); chosen(); frame(r.view)
 }
 function chosen() { const id = figure.pose.source[0]; current = id; for (const b of $('list').children) b.setAttribute('aria-pressed', b.dataset.id === id) }
-$('search').oninput = fill; $('top').onchange = () => { $('sub').value = ''; choices(); fill() }; $('sub').onchange = fill
+$('search').oninput = fill
 
 // ---------- saving
 function shoot(s, c, W, H, white) {
   const t = new T.WebGLRenderTarget(W, H, { samples: 4, colorSpace: T.SRGBColorSpace }), px = new Uint8Array(W * H * 4)
-  gl.setRenderTarget(t); gl.clear(); gl.render(s, c); gl.readRenderTargetPixels(t, 0, 0, W, H, px); gl.setRenderTarget(null); t.dispose()
+  gl.setRenderTarget(t); gl.clear(); paint(s, c); gl.readRenderTargetPixels(t, 0, 0, W, H, px); gl.setRenderTarget(null); t.dispose()
   const o = el('canvas', { width: W, height: H }), x = o.getContext('2d'), im = x.createImageData(W, H)
   for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4)
   for (let i = 0; i < im.data.length; i += 4) { const a = im.data[i + 3]; if (a && a < 255) for (let k = 0; k < 3; k++) im.data[i + k] = Math.min(255, im.data[i + k] * 255 / a) }
@@ -212,23 +305,14 @@ function shoot(s, c, W, H, white) {
   return o
 }
 const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9999) }
-const portrait = () => { figure.update(); const c = new T.PerspectiveCamera(30, .75, .05, 60), k = fit(c, cam.position.clone().sub(orbit.target).normalize(), figure.points(2), .88); light(sun, c, k); return c }
+const portrait = () => { figure.update(); const c = new T.PerspectiveCamera(30, .75, .05, 60); fit(c, cam.position.clone().sub(orbit.target).normalize(), figure.points(2), .88); figure.update(); light(sun, c, figure.body.at('root')); return c }
 $('png').onclick = () => { const c = portrait(); floor.visible = false; const o = shoot(scene, c, 1536, 2048, $('white').checked); floor.visible = true; refresh(); o.toBlob(b => save(b, 'pose.png')) }
-/** The 18-point stick figure that pose-guided picture tools read (points and colours of the common COCO layout). */
-$('stick').onclick = () => {
-  const c = portrait(), W = 768, H = 1024, b = figure.body, head = (x, y, z) => b.carry('head', b.H[b.ix.head].clone().add(new V(x, y, z))), sides = names => ['R', 'L'].flatMap(s => names.map(n => b.at(n + s)))
-  const pts = [head(0, .055, .135), b.at('upperarm01.L').lerp(b.at('upperarm01.R'), .5), ...sides(['upperarm01.', 'lowerarm01.', 'wrist.']), ...sides(['upperleg01.', 'lowerleg01.', 'foot.']), head(-.032, .09, .115), head(.032, .09, .115), head(-.075, .07, .02), head(.075, .07, .02)]
-  const turn = figure.pose.world().head, to = c.position.clone().sub(b.at('head')).normalize(), f = new V(0, 0, 1).applyQuaternion(turn).dot(to), l = new V(1, 0, 0).applyQuaternion(turn).dot(to), seen = pts.map(() => true); seen[0] = f > -.15; seen[14] = f > .05 && l < .75; seen[15] = f > .05 && l > -.75; seen[16] = l < .45; seen[17] = l > -.45
-  const colour = i => `hsl(${i * 20} 100% 50%)`, limbs = [[1, 2], [1, 5], [2, 3], [3, 4], [5, 6], [6, 7], [1, 8], [8, 9], [9, 10], [1, 11], [11, 12], [12, 13], [1, 0], [0, 14], [14, 16], [0, 15], [15, 17]]
-  const o = el('canvas', { width: W, height: H }), x = o.getContext('2d'), q = pts.map(p => { const v = p.clone().project(c); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H] }); x.fillRect(0, 0, W, H); x.lineCap = 'round'; x.lineWidth = 9; x.globalAlpha = .6
-  limbs.forEach(([a, b], i) => { if (seen[a] && seen[b]) { x.strokeStyle = colour(i); x.beginPath(); x.moveTo(...q[a]); x.lineTo(...q[b]); x.stroke() } }); x.globalAlpha = 1
-  q.forEach(([a, b], i) => { if (seen[i]) { x.fillStyle = colour(i); x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill() } }); refresh(); o.toBlob(b => save(b, 'pose-stick.png'))
-}
+$('stick').onclick = async () => (await import('./stick.js')).stick(figure, portrait, el, refresh, save)
 $('json').onclick = () => save(new Blob([JSON.stringify(figure)], { type: 'application/json' }), 'pose.json')
 $('open').onclick = () => $('file').click()
 $('file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return
-  try { if (f.size > maxBytes) throw 0; const p = JSON.parse(await f.text()); readFrame(p); delete p.tool; change(() => figure.open(p)); chosen(); frame() } catch { note(w.badFile) }
+  try { if (f.size > maxBytes) throw 0; const p = JSON.parse(await f.text()); readFrame(p); delete p.tool; change(() => { mirrored=false; figure.open(p) }); chosen(); frame() } catch { note(w.badFile) }
 }
 
 // ---------- words and tabs
@@ -271,7 +355,9 @@ speak(); tab('poses'); buttons(); $('loading').textContent = w.loading
 try {
   await person('woman')
   const old = store.get('pose'); if (old && !location.hash) try { const p = JSON.parse(old); readFrame(p); figure.open(p) } catch {}
-  $('loading').remove(); frame(28); list = await read('poses.json'); choices(); fill()
-  const go = () => { const r = list.poses.find(r => r.id === decodeURIComponent(location.hash.slice(1))); if (r && r.id !== current) take(r); else chosen() }
+  $('loading').remove(); frame(28); list = await read('poses.json')
+  await figure.hands?.rows(list.poses.filter(r => r.angles).map(r => ({ source: r.id, angles: r.angles, fist: r.fist, handShape: r.handShape }))).catch(() => {}); refresh() // small repairs of single poses
+  choices(); fill()
+  const go = () => { const r = list.poses.find(r => r.id === decodeURIComponent(location.hash.slice(1))); if (r) take(r,new URLSearchParams(location.search)); else chosen() }
   addEventListener('hashchange', go); go()
 } catch (e) { console.error(e); if ($('loading')) $('loading').textContent = w.failed; else note(w.failed) }

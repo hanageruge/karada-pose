@@ -48,17 +48,22 @@ function tool(t) {
 }
 export function readFrame(p) {
   if (p?.format !== 'pose-frame/1') throw Error('frame.format')
-  fields(p, ['format', 'root', 'q', 'contacts', 'grip', 'source'], ['t', 'girdle', 'tread', 'auto', 'rules', 'tool'])
+  fields(p, ['format', 'root', 'q', 'contacts', 'grip', 'source'], ['t', 'girdle', 'tread', 'auto', 'rules', 'tool', 'fist', 'handShape'])
+  if ('handShape' in p) {
+    fields(p.handShape, [], sides)
+    for (const name of Object.values(p.handShape)) check(typeof name === 'string')
+  }
   if ('t' in p) number(p.t, 0, 1e7)
   vector(p.root, 3, 10)
   fields(p.q, JOINTS)
   for (const q of Object.values(p.q)) vector(q, 4, 1.0001, true)
   fields(p.contacts, ['footL', 'footR'])
   fields(p.grip, sides)
-  for (const k of ['girdle', 'tread']) if (k in p) fields(p[k], sides)
+  for (const k of ['girdle', 'tread', 'fist']) if (k in p) fields(p[k], sides)
   for (const s of sides) {
     check(typeof p.contacts['foot' + s] === 'boolean')
     number(p.grip[s], 0, 1)
+    if (p.fist) number(p.fist[s], 0, 1)
     if (p.girdle) girdle(p.girdle[s])
     if (p.tread) vector(p.tread[s], 2, 45)
   }

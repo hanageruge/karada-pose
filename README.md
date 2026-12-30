@@ -21,7 +21,7 @@ Then open http://localhost:8080. You can also serve this folder with any static 
 
 ## What is in here
 
-- **1,824 poses** with English and Japanese names: daily life, sports, dance, gestures, exercise
+- **1,972 poses** with English and Japanese names: daily life, sports, dance, gestures, exercise
 - **Two bodies**, a woman and a man, each with a skeleton
 - **A motion model**: joints with a normal range, a shoulder blade and a spine that move along, feet that stay on the floor, bones and limbs that do not enter each other
 - **A small screen** for desktop and phone, in English and Japanese
@@ -62,7 +62,7 @@ A saved pose (`pose-frame/1`) holds one quaternion for each joint, relative to i
 - Poses and shapes are estimates for drawing and design. They are not medical measurements.
 - Rackets, chairs, partners and other props are not drawn. The shelf says so where one belongs to the pose.
 - The shoulder is still being worked on. Skin can look creased with the arms fully raised or pulled across the chest.
-- Thumbs stand out a little in closed fists.
+- Where two hands hold one tool, or a hand rests on the body, fingers can overlap a little.
 
 ## Why is Karada Pose free?
 

@@ -31,7 +31,8 @@
     </nav>
     <section id="poses" role="tabpanel" aria-labelledby="tab-poses">
       <input id="search" type="search" autocomplete="off" data-ph="search" data-aria="search">
-      <div class="pick"><select id="top" data-aria="category"></select><select id="sub" data-aria="kind"></select></div>
+      <div class="tiles" id="tops" role="group" data-aria="category"></div>
+      <div class="tiles" id="kinds" role="group" data-aria="kind"></div>
       <p id="count" role="status"></p>
       <div id="list"></div>
     </section>
@@ -41,6 +42,7 @@
       <label class="check"><input id="limits" type="checkbox" checked><span data-t="limits"></span></label>
       <label class="field"><span data-t="part"></span><select id="part"></select></label>
       <div id="sliders"></div>
+      <button type="button" id="handOpen" aria-expanded="false" aria-controls="handPicker"></button><div id="handPicker" hidden></div>
       <p id="hint" data-t="hint"></p>
     </section>
     <section id="save" role="tabpanel" aria-labelledby="tab-save" hidden>

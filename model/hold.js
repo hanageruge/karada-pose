@@ -41,6 +41,83 @@ export function turns(b, s, angles) {
   const all = (b.digitsOf ??= {})[s] ??= digits(b, s), F = frame(b, s), q = (a, deg) => new Q().setFromAxisAngle(line(F, a), deg * D * F.flip)
   return all.map((d, i) => { const x = angles[i], one = q(d.axes[0], x[0]).multiply(q(d.axes[1], x[1])), two = one.clone().multiply(q(d.axes[2], x[2])); return [one, two, two.clone().multiply(q(d.axes[2], x[3]))] })
 }
+// Precomputed with dev/q4c2-fist.mjs on the two bind meshes. Key by
+// wrist-to-middle knuckle span (rounded mm) so a skeleton-only solver
+// uses the same fit without loading skin or storing a body in the pose.
+const fistFit = {
+  81: [[20,-25,11,45],[-8,56.51043678741736,80.08092942931451,73.32373860439306],[0,63.00574940177879,93.634745745076,76.71156905799727],[1,63.95524484040109,92.9934294070888,79],[3,63.45560203193733,87.71879353217994,79]],
+  106: [[25,-17,19,34],[-8,57.6096943050849,80.52007017909403,73.7801786101386],[0,65.26972622916104,92.53964570519612,77.14060678319026],[1,67.85315360489608,90.21257769720168,78.25261255908777],[3,62.79668317293086,87.89356171238639,79]]
+}
+// Absolute MP/PIP/DIP flexion including the bind pose. The first number
+// is spread. The thumb instead uses opposition, spread, MP and IP.
+// Keep the resting bends here for skeleton-only thumbnails (no handOf).
+const resting = {
+  81: [[16.49,12.92,5.68],[20.99,5.37,2.29],[20.04,6.01,0],[21.54,11.28,0]],
+  106: [[15.39,12.48,5.22],[18.73,6.46,1.86],[16.15,8.79,.75],[22.2,11.11,0]]
+}
+const straight = [[-17,1,1,1],[2,1,1,1],[13,1,1,1],[20,1,1,1]]
+const fan = [[14,2,2,1],[12,1,1,1],[6,2,2,1],[-8,4,2,2]]
+// The palm moves slightly with the thumb and adjacent fingers. Fit PIP
+// flexion to the two skins, leaving the other hinges common to both.
+function shapeFit(span) {
+  const small = span === 81
+  const folded = (index,middle,ring,little) => [
+    [2,72,index,70],[4,77,middle,74],[7,76,ring,74],[4,74,little,76]
+  ]
+  const curl = small ? folded(79.5,91.5,85,84) : folded(80.5,92,86,84.5)
+  const point = small ? folded(0,93,85.5,84) : folded(0,93.5,86.5,84.5)
+  const peace = small ? folded(0,0,84.5,82.5) : folded(0,0,85,83)
+  const pinkie = small ? folded(81.5,92,81,0) : folded(83.5,93,81.5,0)
+  return {
+    flat: [[-10,-30,12,3], ...straight],
+    spread: [[-10,0,-10,-8],[8,2,2,1],[5,1,1,1],[0,2,2,1],fan[3]],
+    point: [[35,-9,17,36],[-8,2,2,1], ...point.slice(1)],
+    peace: [[51,small?-8:-9,15,37],[2,1,1,1],[-10,5,2,1], ...peace.slice(2)],
+    thumb: [[-7,-4,-12,-5], ...curl],
+    pinkie: [[17,-11,10,31], ...pinkie.slice(0,3),[0,4,3,2]],
+    fingerHeart: [[10,-20,-8,1],[-6,75,32,12], ...curl.slice(1)],
+    ok: [[8,-20,3,16],[-2,31,57,38], ...fan.slice(1)],
+    flick: [[12,-21,13,22],[-3,small?25:20,88,62], ...curl.slice(1)],
+    claw: [[5,14,27,44], ...fan.map(([x])=>[x,12,64,45])],
+    gun: [[-10,3,-18,-7],[-10,2,2,1], ...curl.slice(1)],
+    clasp: [[16,-8,6,10],[-9,2,2,1],[14,38,57,32],[3,42,68,37],[-9,42,70,39]],
+    heart: [[15,-9,-10,-7], ...straight.map(([x])=>[x,8,51,55])]
+  }
+}
+const shapes = {81:shapeFit(81), 106:shapeFit(106)}
+export const handShapes = ['fist', ...Object.keys(shapes[81])]
+export const paired = name => name === 'clasp' || name === 'heart'
+export function handAngles(b,s,name) {
+  const span = Math.round(1000*b.H[b.ix['wrist.'+s]].distanceTo(b.H[b.ix['finger3-1.'+s]]))
+  if (name === 'fist') return fistFit[span]
+  return shapes[span][name].map((x,i) => i ? x.map((a,k) => k ? a-resting[span][i-1][k-1] : a) : x)
+}
+export function fistTurns(b, s, amount, g, name = 'fist') {
+  const cache = (b.fists ??= {})[s] ??= {}
+  const full = cache[name] ??= turns(b, s, handAngles(b,s,name))
+  if (amount === 1) return full
+  // Interpolate at each hinge. The cumulative turn of a fingertip can
+  // exceed half a revolution and would take the short way through the back.
+  const A = b.A['hand'+s], hinge = new V(0,0,-b['side'+s]).applyQuaternion(A)
+  const th = new V(0,-1,0).applyQuaternion(A)
+  // Release the thumb and knuckles before the other joints uncurl,
+  // so the index fingertip clears the base of the thumb.
+  const blend = amount * (.75 + .25 * amount)
+  const base = name === 'fist' ? amount ** 3 : blend
+  const tip = name === 'fist' ? amount ** 2 * (3 - 2 * amount) : blend
+  return full.map((digit, i) => {
+    const knuckle = !i && name === 'pinkie' ? amount ** 2.5 : base
+    const q = new Q()
+    return digit.map((target, k) => {
+      const local = k ? digit[k-1].clone().invert().multiply(target) : target
+      const normal = new Q()
+      if (!i && !k) normal.setFromAxisAngle(th, D * g * 38 * b['side'+s])
+      normal.multiply(new Q().setFromAxisAngle(hinge, D * g * (i ? [68,92,75] : [10,35,40])[k]))
+      return q.multiply(normal.slerp(local, i && k ? tip : knuckle)).clone()
+    })
+  })
+}
+
 /** The hand as grip.js wants it, from the skin of the body at rest. */
 export function handOf(b, s) {
   const kept = (b.handsOf ??= {}); if (kept[s]) return kept[s]
@@ -452,7 +529,7 @@ export function fitHands(b,pose) {
 export function takeTool(b,pose,h) {
   const p = pose.clone()
   p.tool = h && {...h}
-  for (const s of holders(pose.tool)) if (!occupied(p,s)) p.grip[s] = .1
+  for (const s of holders(pose.tool)) if (!occupied(p,s)) p.grip[s] = p.fist[s] ? p.gripPercent(s) / 260 : .1
   if (!fitHands(b,p)) { b.solve(pose); return null }
   if (h && !h.two) {
     const s = h.s, rest = b.preset('stand'), arm = ['upperArm','foreArm','hand'].map(j=>j+s)

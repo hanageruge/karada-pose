@@ -2,35 +2,6 @@ import { BufferAttribute, Matrix3, Quaternion, Vector3 } from 'three'
 import { armOf, armTurn, OVERHEAD_TURN } from './limits.js'
 import { tissue } from './touch.js'
 
-// After CPU skinning, join only coincident mid-back UV copies. Accumulate
-// unnormalised face normals so a small triangle gets a proportionate vote.
-export function backNormals(g,bind){
-  const {position,normal}=g.attributes, index=g.index.array
-  const keys=new Map(), sums=new Map()
-  for(let i=0;i<bind.length;i+=3){
-    const x=bind[i],y=bind[i+1],z=bind[i+2]
-    if(Math.abs(x)>.001||y<0||y>.49||z>=0)continue
-    const key=[x,y,z].join()
-    if(!keys.has(key)){keys.set(key,i/3);continue}
-    const j=keys.get(key)
-    if(!sums.has(j))sums.set(j,new Vector3())
-    sums.set(i/3,sums.get(j))
-  }
-  const a=new Vector3(),b=new Vector3(),c=new Vector3()
-  for(let i=0;i<index.length;i+=3){
-    const u=index[i],v=index[i+1],w=index[i+2]
-    if(!sums.has(u)&&!sums.has(v)&&!sums.has(w))continue
-    a.fromBufferAttribute(position,u)
-    b.fromBufferAttribute(position,v).sub(a).cross(c.fromBufferAttribute(position,w).sub(a))
-    sums.get(u)?.add(b);sums.get(v)?.add(b);sums.get(w)?.add(b)
-  }
-  for(const [i,n] of sums)if(n.lengthSq()){
-    n.normalize()
-    normal.setXYZ(i,n.x,n.y,n.z)
-  }
-}
-
-
 function smooth(x,a,b){
   const t=Math.min(1,Math.max(0,(x-a)/(b-a)))
   return t*t*(3-2*t)
@@ -181,6 +152,7 @@ const shoulder={
 }
 // The 93 samples share the 18 lateral keys from 90 through 165 degrees.
 // Decode once per body type. The hot path visits at most 2 x 2 x 2 keys.
+const sideIndex=up=>up<90?93+up/5:75+(up-90)/5
 function directionGrid(data,stamp,ids,baseKeys){
   if(data.stamp.join()!==stamp.join()||data.ids.join()!==ids.join()||
      data.scales.length!==75||data.scales.some(v=>!(v>0&&v<1))||
@@ -194,7 +166,7 @@ function directionGrid(data,stamp,ids,baseKeys){
       const keys=side?baseKeys.map(track=>track[up/15]):Array.from({length:up<90?1:3},(_,i)=>values.subarray((index+i)*n,(index+i+1)*n))
       if(!Number.isFinite(head)||keys.some(k=>k?.length!==n)||marks.length!==3||!marks.every(p=>p.length===3&&p.every(Number.isFinite)))
         throw Error('肩の標点・変位の形式が違います')
-      return {head,keys,marks:marks.map(p=>new Vector3(...p).multiplyScalar(.001))}
+      return {head,keys,index:side?sideIndex(up):index,marks:marks.map(p=>new Vector3(...p).multiplyScalar(.001))}
     })
     return {up,planes}
   })
@@ -280,7 +252,7 @@ export function lateralSkin(base,{ids,delta,marks,tangent,firstEase,stamp,scales
     const j=(end*marks.length+i)*length
     return packed.subarray(j,j+length)
   }))
-  const side=expected.map((marks,i)=>({head:0,marks,keys:tracks.map(r=>r[i])}))
+  const side=expected.map((marks,i)=>({head:0,index:sideIndex(i*15),marks,keys:tracks.map(r=>r[i])}))
   let grid,fade=0,revision=0
   // Only bind information is shared. Each solver owns its correction buffer.
   function create(body){
@@ -288,6 +260,7 @@ export function lateralSkin(base,{ids,delta,marks,tangent,firstEase,stamp,scales
     const compatible=stamp.join()===skinStamp(base,body).join()
     if(!compatible)console.warn('皮膚補正を停止。頂点・重み・骨格の照合不一致')
     const reweight=compatible&&joint.sides.map(([,sign])=>joint.weights(body,base,ids,sign))
+    let relief
     let seen=-1,seenRevision=-1,mix,soft,balls,version="full"
     const local=body.m[0].clone(),actual=joint.landmarks(body).map(()=>new Vector3())
     function current(){
@@ -296,6 +269,8 @@ export function lateralSkin(base,{ids,delta,marks,tangent,firstEase,stamp,scales
       const chest=new Quaternion().setFromRotationMatrix(body.m[body.ix[joint.parent]]).invert()
       mix=joint.sides.map(([s,sign],k)=>{
         const pose=joint.coordinates(body,chest,s,sign)
+        const part=create.mix && (relief??=[create.mix(),create.mix()])[k]
+        if(part){part.reset();part.angle=pose}
         const m=joint.blend(pose,firstEase,joint.step,marks.length)
         const start=k*length
         offsets.fill(0,start,start+length)
@@ -311,13 +286,13 @@ export function lateralSkin(base,{ids,delta,marks,tangent,firstEase,stamp,scales
           const t=m.b/(m.a+m.b)
           const parts=[[side[m.i],1-t],[side[m.i+1],t]]
           gain=(1-blend)*(m.a+m.b)*matchMarks(actual,parts)
-          if(version==='full')accumulate(offsets,start,parts,gain,m.end,m.spin)
+          if(version==='full'){accumulate(offsets,start,parts,gain,m.end,m.spin);part?.accumulate(parts,gain,m.end,m.spin)}
         }
         if(blend){
           const {parts,end,spin,rear}=samplesAt(pose,grid,side)
           const w=blend*matchMarks(actual,parts,rear)
           gain+=w
-          if(version==='full')accumulate(offsets,start,parts,w,end,spin)
+          if(version==='full'){accumulate(offsets,start,parts,w,end,spin);part?.accumulate(parts,w,end,spin)}
         }
         if(sign<0)for(let j=start;j<start+length;j+=3)offsets[j]*=-1
         reweight[k](offsets,start,pose.up,gain)
@@ -373,12 +348,13 @@ export function lateralSkin(base,{ids,delta,marks,tangent,firstEase,stamp,scales
         }
       }
     }
-    return {current,contacts,patch,offsets,get revision(){return revision},get version(){return version},
+    return {current,contacts,patch,offsets,get relief(){return relief},get revision(){return revision},get version(){return version},
       set version(v){
         if(!['now','weight','full'].includes(v))throw Error('皮膚の種類が違います')
         if(version!==v){version=v;seen=-1}
       }}
   }
+  create.track=mix=>{create.mix=mix;revision++}
   create.install=(data,initial=1)=>{
     grid=directionGrid(data,stamp,ids,tracks)
     create.progress(initial)
@@ -493,3 +469,31 @@ export function drawSkin(person,copy=person,includeSkin=false){
     record.stamp=body.count
   }
 }
+
+// Camera +Z points back to the viewer. Use the optical axis even for
+// off-centre framing, orthographic cameras and frames rendered offscreen.
+export function light(sun, camera, root, key, settle) {
+  const dir = camera.getWorldDirection(new Vector3()).negate()
+  const yaw = Math.atan2(dir.x, dir.z), c = Math.cos(yaw), s = Math.sin(yaw)
+  const { x, z } = root
+  sun.target.position.set(x, .8, z)
+  sun.position.set(x + (1.6*c + 3.2*s), 4.6, z + (3.2*c - 1.6*s))
+  if (!sun.castShadow) return
+
+  // The old renderer already drew a shadow pass on every orbit frame.
+  // Reuse only an unchanged caster set. Limit lag to one sub-texel step
+  // (~1 mm on the floor at 2 m height), never on export or at front.
+  const old = sun.userData.shadow
+  const same = key != null && old?.key === key && x === old.x && z === old.z
+  const delta = same ? Math.abs(yaw - old.yaw) : Infinity
+  const skip = yaw !== 0 && delta < .0005 && !old.pending && settle
+  sun.shadow.autoUpdate = false
+  sun.shadow.needsUpdate = !(delta === 0 || skip)
+  if (sun.shadow.needsUpdate) sun.userData.shadow = { key, x, z, yaw }
+  else if (skip && delta) { old.pending = true; settle() }
+}
+
+// The renderer needs the immutable bind coordinates after drawSkin has
+// replaced the live position attribute with the current S3b correction.
+export const bindPosition = mesh => (mesh.userData.dollPos ?? patches.get(mesh)?.base.position ?? mesh.geometry.attributes.position).array
+export { clothLinks }

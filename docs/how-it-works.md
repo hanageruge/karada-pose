@@ -94,6 +94,8 @@ Each point of the skin moves with a mix of the bones near it. That alone makes a
 
 So the shape of the shoulder was prepared for 93 positions of the arm, and the nearest ones are mixed in between. These shapes were made from the surface of the body, the bones and the place of the muscles. They were not measured on people.
 
+The hollow of the armpit and the closed hands are drawn the same way, from prepared shapes. The fingers of a fist or a grip close until they meet the palm or the tool. These shapes are estimates too, and they change only the picture: a saved pose stays the same.
+
 Files: `model/skin.js`, `data/body-lateral*.json`
 
 ## What it cannot do

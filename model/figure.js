@@ -53,7 +53,7 @@ export class Figure {
     let under
     this.parts = data.parts.map(p => {
       const P = unpackPoints(p), J = new Uint8Array(bytes(p.j)), W = new Uint8Array(bytes(p.w)), F = new Uint16Array(bytes(p.f)), g = new T.BufferGeometry()
-      body.ease(J, W, P, F); under ??= { J, W, P: P.slice() }
+      body.ease(J, W, P, F); under ??= { J, W, F, P: P.slice() }
       if (p.face) return null // the first sheet is the one the shoulder data were made on; only the plain one is drawn
       const at = (n, a, k, norm) => g.setAttribute(n, new T.BufferAttribute(a, k, norm))
       at('position', P, 3); at('normal', new Int8Array(bytes(p.n)), 3, true); at('skinIndex', J, 4); at('skinWeight', W, 4, true); g.setIndex(new T.BufferAttribute(F, 1))
@@ -61,6 +61,7 @@ export class Figure {
       m.userData = { name: 'skin', face: true }; return m
     }).filter(Boolean)
     const surface = flesh(body, under)
+    surface.F = under.F
     surface.lateral = lateralSkin(surface, lateral); body.flesh = surface
     this.pose = body.preset('stand'); this.toFloor()
   }
@@ -73,7 +74,7 @@ export class Figure {
     const d = await read(`bones-${this.who}.json`), g = new T.BufferGeometry(), at = (n, a, k, norm) => g.setAttribute(n, new T.BufferAttribute(a, k, norm))
     if (this.bones) return this.bones
     at('position', unpackPoints(d), 3); at('normal', new Int8Array(bytes(d.n)), 3, true); at('skinIndex', new Uint8Array(bytes(d.j)), 4); at('skinWeight', new Uint8Array(bytes(d.w)), 4, true); g.setIndex(new T.BufferAttribute(new Uint16Array(bytes(d.f)), 1))
-    return this.bones = this.sheet(g, new T.MeshStandardMaterial({ color: 0xe9dfc8, roughness: .7 }))
+    this.bones = this.sheet(g, new T.MeshStandardMaterial({ color: 0xe9dfc8, roughness: .7 })); this.bones.userData = { name: 'bones' }; this.parts.push(this.bones); return this.bones
   }
   /** Finer shoulder data for all directions (190 KB). Without them raised arms are right in the side plane only. */
   refineShoulder(data) { const s = this.body.skinBase.lateral; s.install(data, 0); s.progress(1) }
@@ -89,8 +90,20 @@ export class Figure {
 
   /** Brings the drawn mesh to the pose. */
   update() {
-    this.body.solve(this.pose); this.of ? drawSkin(this.of, this) : drawSkin(this)
+    this.solve(); this.of ? drawSkin(this.of, this) : drawSkin(this)
     this.joints.forEach((b, i) => b.matrixWorld.copy(this.body.m[i]))
+  }
+  /** The closed hands of data/hands.json (model/hands.js). Without them the plain hands of the body are drawn. */
+  useHands(kit) { this.kit = kit; this.pose && this.solve() }
+  get hands() { return this.of ? this.of.hands : this.kit }
+  solve() {
+    if (this.hands) this.handRig = this.hands.present(this.body, this.who, this.pose, null)
+    else this.body.solve(this.pose)
+  }
+  /** Calls `draw` with the fine shoulder and hands in place of the plain ones; `copies` = this figure or its twin. */
+  render(copies, draw) {
+    const hands = this.hands ? () => this.hands.render(this, copies, draw) : draw
+    return this.relief ? this.relief.render(copies, hands) : hands()
   }
   /** Points of the skin as posed [x, y, z, ...], every `step`-th corner. */
   points(step = 1) {
@@ -121,7 +134,7 @@ export class Figure {
   setPose(row, { mirror = false, quick = false } = {}) { // quick: without searching for clearance, for small pictures
     const b = this.body; b.hits = []; this.row = row
     if (row.key) { this.pose = b.preset(row.key); this.row = null }
-    else if (row.angles) this.pose = unpack({ source: row.id, angles: row.angles }, this.who)
+    else if (row.angles) this.pose = unpack({ source: row.id, angles: row.angles, fist: row.fist, handShape: row.handShape }, this.who)
     else {
       this.pose = Pose.from(row.frame); for (const s of 'LR') this.pose.girdle[s] = girdleWithin(this.pose.girdle[s])
       b.solve(this.pose); this.pins(row.air)
@@ -234,7 +247,7 @@ export class Figure {
       return [turn('bend', [-ROM.hipBack, 125], [-60, 160], ...way(0)), turn('out', [-25, 60], [-60, 85], ...way(1)), turn('rotate', [-47, 51], [-120, 120], ...way(2))]
     }
     if (part === 'knee') return [turn('bend', [-ROM.kneeExtension, 150], [-30, 170], () => bendOf(q('shin' + s)), v => { q('shin' + s).copy(euler(v)); const { body: b, pose } = f; b.solve(pose); pose.pin[s] = b.at('foot.' + s).y < b['ankle' + s] + .03; if (!pose.pin[s]) b.relax(pose, s) })]
-    if (part === 'hand') return [turn('palm', [-90, 90], [-180, 180], ...ang('hand' + s, 1, k)), turn('side', [-25, ROM.ulna], [-60, 60], ...ang('hand' + s, 0)), turn('bend', [-70, 90], [-90, 90], ...ang('hand' + s, 2, -k)), { name: 'grip', min: 0, max: 100, get: () => f.pose.grip[s] * 260, set: v => { f.pose.grip[s] = v / 260 } }]
+    if (part === 'hand') return [turn('palm', [-90, 90], [-180, 180], ...ang('hand' + s, 1, k)), turn('side', [-25, ROM.ulna], [-60, 60], ...ang('hand' + s, 0)), turn('bend', [-70, 90], [-90, 90], ...ang('hand' + s, 2, -k)), { name: 'grip', min: 0, max: 100, ...(f.hands ? { ...f.hands.slider(() => f.pose, s), step: .25 } : { get: () => f.pose.gripPercent(s), set: v => f.pose.setGripPercent(s,v) }) }]
     const b = this.body, stands = () => f.pose.pin[s] && b.limits, sole = ang('foot' + s, 2, k), toes = ang('toes' + s, 0, -1)
     return [turn('point', [-40, ROM.plantar], [-60, 80], ...ang('foot' + s, 0)), turn('rotate', [-40, 30], [-90, 90], ...ang('foot' + s, 1, k)),
       turn('sole', [-30, 20], [-45, 45], () => stands() ? f.pose.tread[s][0] : sole[0](), v => stands() ? b.tiltHeel(f.pose, s, v) : sole[1](v)),

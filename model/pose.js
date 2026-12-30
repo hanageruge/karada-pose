@@ -7,7 +7,7 @@ import * as spine from './spine.js'
 import { Muscles } from './muscle.js'
 import { ROLL, SHARE, footBones, footShape, footSkin, pelvisGoal, sunk, windlass } from './foot.js'
 import { ROM, armAt, armOf, hipAt, hipOf, within, excess, girdleWithin, COLLAR, easeEnd, bendOf, NOD } from './limits.js'
-import { held as grips, turns, follow, trunkHits, fingerSkin } from './hold.js'
+import { held as grips, turns, fistTurns, handShapes, paired, occupied, follow, trunkHits, fingerSkin } from './hold.js'
 
 export const PARENT = { pelvis: null, chest: 'pelvis', head: 'chest' }
 for (const s of 'LR') Object.assign(PARENT, {
@@ -31,17 +31,56 @@ function align(a0, b0, a1, b1) {
  *  `tip`, `lean` = pelvis tipped forwards and to the side by a tilted heel. */
 const REST = { arms: 0, tilt: 0, neck: 0, nod: 0, L: 0, R: 0, tip: 0, lean: 0 }
 export class Pose {
-  constructor() { this.root = new V(); this.q = Object.fromEntries(JOINTS.map(j => [j, new Q()])); this.pin = { L: true, R: true }; this.grip = { L: .1, R: .1 }; this.girdle = { L: [0, 0], R: [0, 0] }; this.tread = { L: [0, 0], R: [0, 0] } /* heel tilted with the sole outwards, shank turned inwards by it (degrees) */; this.auto = { ...REST }; this.rules = { lock: {}, cap: {} }; this.tool = null; this.source = ['pose/stand'] }
+  constructor() { this.root = new V(); this.q = Object.fromEntries(JOINTS.map(j => [j, new Q()])); this.pin = { L: true, R: true }; this.grip = { L: .1, R: .1 }; this.fist = { L: 0, R: 0 }; this.handShape = {}; this.girdle = { L: [0, 0], R: [0, 0] }; this.tread = { L: [0, 0], R: [0, 0] } /* heel tilted with the sole outwards, shank turned inwards by it (degrees) */; this.auto = { ...REST }; this.rules = { lock: {}, cap: {} }; this.tool = null; this.source = ['pose/stand'] }
   clone() { return Pose.from(this.toJSON()) }
   toJSON() { // PoseFrame v1
-    return { format: 'pose-frame/1', t: 0, root: this.root.toArray(), q: Object.fromEntries(JOINTS.map(j => [j, this.q[j].toArray()])), contacts: { footL: this.pin.L, footR: this.pin.R }, grip: { ...this.grip }, girdle: { L: [...this.girdle.L], R: [...this.girdle.R] }, tread: { L: [...this.tread.L], R: [...this.tread.R] }, auto: { ...this.auto }, ...(Object.keys({ ...this.rules.lock, ...this.rules.cap }).length ? { rules: structuredClone(this.rules) } : {}), ...(this.tool ? { tool: { ...this.tool } } : {}), source: [...this.source] }
+    return { format: 'pose-frame/1', t: 0, root: this.root.toArray(), q: Object.fromEntries(JOINTS.map(j => [j, this.q[j].toArray()])), contacts: { footL: this.pin.L, footR: this.pin.R }, grip: { ...this.grip }, ...(this.fist.L || this.fist.R ? { fist: { ...this.fist } } : {}), ...(this.handShape.L || this.handShape.R ? { handShape: { ...this.handShape } } : {}), girdle: { L: [...this.girdle.L], R: [...this.girdle.R] }, tread: { L: [...this.tread.L], R: [...this.tread.R] }, auto: { ...this.auto }, ...(Object.keys({ ...this.rules.lock, ...this.rules.cap }).length ? { rules: structuredClone(this.rules) } : {}), ...(this.tool ? { tool: { ...this.tool } } : {}), source: [...this.source] }
   }
   static from(o) {
     if (o?.format !== 'pose-frame/1') throw Error('not a pose-frame/1')
     const p = new Pose(); p.root.fromArray(o.root)
     for (const j of JOINTS) { p.q[j].fromArray(o.q[j]).normalize(); if (!Number.isFinite(p.q[j].x + p.q[j].w)) throw Error('bad rotation ' + j) }
     p.pin = { L: !!o.contacts.footL, R: !!o.contacts.footR }; p.grip = { ...o.grip }; if (o.girdle) p.girdle = { L: [...o.girdle.L], R: [...o.girdle.R] }; if (o.tread) p.tread = { L: [...o.tread.L], R: [...o.tread.R] }; p.auto = { ...REST, ...o.auto }; if (o.rules) p.rules = structuredClone(o.rules); if (o.tool) p.tool = { ...o.tool }; p.source = [...o.source]
+    for (const s of 'LR') if (o.fist?.[s] || o.handShape?.[s])
+      p.setHand(s, o.handShape?.[s] ?? 'fist', o.fist?.[s])
     return p
+  }
+  // F1's number remains the blend weight. Only named variants need a
+  // discriminator. An unknown future shape falls back to the saved grip.
+  setHand(s, name, amount = 1) {
+    this.fist[s] = handShapes.includes(name) ? amount : 0
+    if (this.fist[s] && name !== 'fist') this.handShape[s] = name
+    else delete this.handShape[s]
+  }
+  handName(s) { return this.fist[s] ? this.handShape[s] || 'fist' : '' }
+  selectHand(s, name) {
+    const sides = paired(name) ? 'LR' : s
+    if ([...sides].some(side => occupied(this,side))) return
+    for (const side of sides) this.setHand(side, name)
+  }
+  handKey() {
+    const fields = [this.fist.L, this.fist.R, this.grip.L, this.grip.R]
+    if (this.handShape.L || this.handShape.R) fields.push(this.handShape.L || '', this.handShape.R || '')
+    return fields.join(',')
+  }
+  readHands(key) {
+    const fields = key.split(',')
+    if (![4,6].includes(fields.length) || !fields.slice(0,4).every(x => x.trim() && +x >= 0 && +x <= 1)) return
+    for (const [i,s] of ['L','R'].entries()) {
+      this.setHand(s, fields[4+i] || 'fist', +fields[i])
+      this.grip[s] = +fields[2+i]
+    }
+  }
+  // A marked hand starts at 100 even when the original grip was outside
+  // the slider range. Store the blend so a partial release also round-trips.
+  gripPercent(s) {
+    if (occupied(this,s)) return this.grip[s] * 100
+    return this.fist[s] ? 25 + 75 * this.fist[s] : this.grip[s] * 260
+  }
+  setGripPercent(s, v) {
+    if (occupied(this,s)) return
+    if (this.fist[s]) this.setHand(s, this.handName(s), clamp((v - 25) / 75, 0, 1))
+    this.grip[s] = v / 260
   }
   world() { const w = {}; for (const j of JOINTS) { w[j] = PARENT[j] ? w[PARENT[j]].clone().multiply(this.q[j]) : this.q[j].clone(); if (j.startsWith('shin')) w[j].multiply(this.spin(j.at(-1))) } return w }
   /** What a tilted heel turns the shank about its own length. The knee itself (q.shin) stays a hinge. */
@@ -60,6 +99,7 @@ export class Pose {
     const m = q => new Q(q.x, -q.y, -q.z, q.w), other = j => j.replace(/[LR]$/, c => c === 'L' ? 'R' : 'L'), p = this.clone()
     p.root.x *= -1; for (const j of JOINTS) p.q[j] = m(this.q[/[a-z][LR]$/.test(j) ? other(j) : j])
     p.pin = { L: this.pin.R, R: this.pin.L }; p.grip = { L: this.grip.R, R: this.grip.L }; p.girdle = { L: [...this.girdle.R], R: [...this.girdle.L] }; p.tread = { L: [...this.tread.R], R: [...this.tread.L] }; p.auto = { ...this.auto, lean: -this.auto.lean, L: this.auto.R, R: this.auto.L }
+    for (const s of 'LR') p.setHand(other(s), this.handName(s), this.fist[s])
     if (this.tool) { p.tool = { ...this.tool, s: other('x' + this.tool.s).at(-1), ...(this.tool.by ? { by: other('x' + this.tool.by).at(-1) } : {}) }; if (p.tool.roll !== undefined) p.tool.roll *= -1 }
     p.rules = { lock: {}, cap: {} }; for (const j in this.rules.cap) p.rules.cap[other(j)] = this.rules.cap[j]
     for (const [j, v] of Object.entries(this.rules.lock)) p.rules.lock[other(j)] = v.arm ? { arm: [-v.arm[0], v.arm[1], v.arm[2]], girdle: [...v.girdle] } : v.length === 4 ? [v[0], -v[1], -v[2], v[3]] : [v[0], -v[1], -v[2]]
@@ -321,7 +361,9 @@ export class Body {
       const half = (a, b) => mix(this.R[this.ix[a + e]], this.R[this.ix[b + e]], .5); set('midarm' + e, half('shoulder01', 'upperarm01')); set('midleg' + e, half('pelvis', 'upperleg01'))
       set('lowerleg01' + e, inv['shin' + s]); set('lowerleg02' + e, inv['shin' + s]); set('foot' + e, inv['foot' + s])
       for (let i = 1; i < 6; i++) set(`toe${i}-1${e}`, inv['toes' + s])
-      const g = grips(this, pose.tool, s); if (g) turns(this, s, g.angles).forEach((d, f) => d.forEach((q, k) => set(`finger${f + 1}-${k + 1}${e}`, inv['hand' + s].clone().multiply(q)))) // round a thing, see hold.js
+      const tool = grips(this, pose.tool, s)
+      const fingers = tool ? turns(this, s, tool.angles) : pose.fist?.[s] && !occupied(pose,s) ? fistTurns(this, s, pose.fist[s], pose.grip[s], pose.handShape?.[s]) : null
+      if (fingers) fingers.forEach((d, f) => d.forEach((q, k) => set(`finger${f + 1}-${k + 1}${e}`, inv['hand' + s].clone().multiply(q)))) // round a thing, see hold.js
       else {
         const g = pose.grip[s], A = this.A['hand' + s], hinge = new V(0, 0, -this['side' + s]).applyQuaternion(A) // finger flexion: towards the palm
         for (let f = 2; f < 6; f++) for (let k = 1; k < 4; k++) set(`finger${f}-${k}${e}`, inv['hand' + s].clone().multiply(new Q().setFromAxisAngle(hinge, D * g * [68, 160, 235][k - 1])))
@@ -867,6 +909,7 @@ export class Body {
       for (const j of JOINTS) p.q[j].slerpQuaternions(start.q[j],goal.q[j],t)
       for (const key in start.auto) p.auto[key] = start.auto[key]*(1-t)+goal.auto[key]*t
       for (const s of 'LR') {
+        p.fist[s] = start.fist[s]*(1-t)+goal.fist[s]*t
         p.grip[s] = start.grip[s]*(1-t)+goal.grip[s]*t
         for (const key of ['girdle','tread']) for (const k of [0,1]) p[key][s][k] = start[key][s][k]*(1-t)+goal[key][s][k]*t
       }
