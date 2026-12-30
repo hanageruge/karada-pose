@@ -3,11 +3,13 @@
 ブラウザで3Dの人物にポーズを付け、絵、棒人間、ポーズのデータとして保存できます。
 **商用を含めて自由に使えます。クレジットの表記はいりません。**（[English](README.md)）
 
+**[ブラウザで試す](https://hanageruge.github.io/karada-pose/)**　スマホでもPCでも、インストール不要です。
+
 作った人：[@hanageruge](https://x.com/hanageruge)。ブラウザで学べる3D人体解剖「[JINTAI 3D](https://jintai3d.com/)」も作っています。
 
 ![ポーズの一覧と人物](docs/screen.png)
 
-## 動かし方
+## 自分のPCで動かす
 
 [Node.js](https://nodejs.org) 22.15以上が必要です。ほかに入れるものはありません。
 
@@ -15,7 +17,7 @@
 npm start
 ```
 
-http://localhost:8080 を開きます。このフォルダを表示できるWebサーバーなら、GitHub Pagesなど何でも使えます。
+http://localhost:8080 を開きます。このフォルダを配信できる別のWebサーバーでも動きます。
 
 ## 入っているもの
 
@@ -35,10 +37,25 @@ http://localhost:8080 を開きます。このフォルダを表示できるWeb�
 - 肩は改良の途中です。腕を上げきった時や胸の前へ深く引いた時に、皮膚にしわが出ることがあります。
 - 握りこぶしの親指が、少し外へ立ちます。
 
+## なぜ、無料なのか。
+
+Karada Poseを作れたのは、3Dモデルを自由に使える形で公開してくれた人たちのおかげです。
+
+その恩恵を、次の誰かへ。
+
+手首を動かすとひじや肩が連動する仕組みも、ここで作ったポーズも、公開しています。
+
+**自由に使って、自由に作る。**
+
 ## 使用条件
 
-この企画で作ったものは、すべて [CC0 1.0](LICENSE) です。体はMakeHuman、骨格はBlender Studio、一部のポーズは公開の素材集から使っていて、どれもCC0です。一覧は `data/sources.json` にあります。
-例外は `vendor/` の [three.js](https://threejs.org)（MITライセンス）だけです。コードを配る時は `vendor/three-LICENSE.txt` を残してください。作った絵には関係しません。
+Karada Poseの骨格モデルは、Blender StudioのPaul Kotelevets氏が手がけた「Skeleton - Realistic」です。「[Human Base Meshes](https://www.blender.org/download/demo-files/)」に収録され、[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.ja) で公開されています。
+
+CC0は、権利者が法律で認められる限り著作権などを放棄するという宣言です。この骨格は自由に改変でき、商用にも使えます。クレジットの表記は不要です。
+
+- この企画で作ったコードとポーズは [CC0 1.0](LICENSE) です。MakeHumanの人体モデルや外部のポーズ素材もCC0です。[素材と出典の一覧](data/sources.json)で確認できます。
+- 同梱の [Three.js](https://threejs.org) とOrbitControlsはMITライセンスです。これらを再配布するときは [著作権表示と許諾文](vendor/three-LICENSE.txt) を残してください。作った画像への表示は不要です。
+- [JINTAI 3D](https://jintai3d.com/) の骨格は別の素材です。そちらを利用する際はクレジット表記が必要です。
 
 ## 作った人
 

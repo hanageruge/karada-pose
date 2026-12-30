@@ -3,19 +3,21 @@
 Pose a 3D figure in the browser, then save a picture, a stick figure or the pose itself.
 **Free for any use, also commercial. No credit needed.** ([日本語](README.ja.md))
 
+**[Try it in your browser](https://hanageruge.github.io/karada-pose/)** on your phone or computer. No installation needed.
+
 Made by [@hanageruge](https://x.com/hanageruge), who also makes [JINTAI 3D](https://jintai3d.com/en/), human anatomy in 3D in your browser.
 
 ![The pose shelf and the figure](docs/screen.png)
 
-## Try it
+## Run it locally
 
-You need [Node.js](https://nodejs.org) 22.15 or newer. Nothing has to be installed or built.
+With [Node.js](https://nodejs.org) 22.15 or later, run this command from the project folder. No build step or additional packages are needed.
 
 ```
 npm start
 ```
 
-Then open http://localhost:8080. Any web server that shows this folder works too, for example GitHub Pages.
+Then open http://localhost:8080. You can also serve this folder with any static web server.
 
 ## What is in here
 
@@ -62,10 +64,25 @@ A saved pose (`pose-frame/1`) holds one quaternion for each joint, relative to i
 - The shoulder is still being worked on. Skin can look creased with the arms fully raised or pulled across the chest.
 - Thumbs stand out a little in closed fists.
 
+## Why is Karada Pose free?
+
+Karada Pose exists because other people shared their 3D models for anyone to use.
+
+We want to pass that freedom on.
+
+When you drag a wrist, the elbow and shoulder move with it. You can reuse the code that calculates that movement, along with the poses we created.
+
+**Use it freely. Make it your own.**
+
 ## Licence
 
-Everything made for this project is released under [CC0 1.0](LICENSE). The bodies come from MakeHuman, the skeleton from Blender Studio, and some poses from CC0 collections; all of them are CC0 as well. The list is in `data/sources.json`.
-The one exception is [three.js](https://threejs.org) in `vendor/`, under the MIT licence. Keep `vendor/three-LICENSE.txt` when you pass the code on. Pictures you make are not affected.
+The skeleton in Karada Pose is “Skeleton - Realistic” by Paul Kotelevets of Blender Studio. It comes from [Human Base Meshes](https://www.blender.org/download/demo-files/) and was released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+Under CC0, rights holders waive their copyright and related rights as far as the law allows. You can use and modify this skeleton, including for commercial projects, without giving credit.
+
+- We released our original code and poses under [CC0 1.0](LICENSE). The MakeHuman bodies and poses from other collections are also CC0. See the [list of assets and sources](data/sources.json).
+- The bundled [Three.js](https://threejs.org) and OrbitControls files use the MIT licence. Keep the [copyright and permission notices](vendor/three-LICENSE.txt) when redistributing these files. You do not need to display them on your exported images.
+- [JINTAI 3D](https://jintai3d.com/en/) uses a different skeleton that requires attribution.
 
 ## About the maker
 
