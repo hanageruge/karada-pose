@@ -3,6 +3,8 @@
 Pose a 3D figure in the browser, then save a picture, a stick figure or the pose itself.
 **Free for any use, also commercial. No credit needed.** ([日本語](README.ja.md))
 
+Made by [@hanageruge](https://x.com/hanageruge), who also makes [JINTAI 3D](https://jintai3d.com/en/), human anatomy in 3D in your browser.
+
 ![The pose shelf and the figure](docs/screen.png)
 
 ## Try it
@@ -62,3 +64,13 @@ A saved pose (`pose-frame/1`) holds one quaternion for each joint, relative to i
 
 Everything made for this project is released under [CC0 1.0](LICENSE). The bodies come from MakeHuman, the skeleton from Blender Studio, and some poses from CC0 collections; all of them are CC0 as well. The list is in `data/sources.json`.
 The one exception is [three.js](https://threejs.org) in `vendor/`, under the MIT licence. Keep `vendor/three-LICENSE.txt` when you pass the code on. Pictures you make are not affected.
+
+## About the maker
+
+I make tools that show how the body moves.
+
+- **[JINTAI 3D](https://jintai3d.com/)**: peel off the muscles, look at the bones and nerves behind them, and see how they work. Free, in the browser, no sign-up.
+- **Me on X**: [@hanageruge](https://x.com/hanageruge) (development notes, in Japanese)
+- **JINTAI 3D**: [X](https://x.com/jintai3d) · [Instagram](https://www.instagram.com/jintai3d/) · [YouTube](https://www.youtube.com/@jintai3d) · [TikTok](https://www.tiktok.com/@jintai3d) · [Threads](https://www.threads.com/@jintai3d)
+
+You never have to credit Karada Pose. If you make something with it, I would love to see it: post it with **#KaradaPose**. A star on this repository helps others find it.

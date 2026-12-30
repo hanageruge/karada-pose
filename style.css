@@ -24,6 +24,7 @@ nav { display: flex }
 nav button { flex: 1; border: 0; border-bottom: 3px solid var(--line); border-radius: 0; color: var(--soft) }
 nav button[aria-selected=true] { border-color: var(--pick); color: var(--ink); font-weight: 600 }
 aside > section { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px max(16px, env(safe-area-inset-bottom)) }
+#maker { padding-top: 10px; border-top: 1px solid var(--line); line-height: 1.9 } #maker a { color: var(--pick); display: inline-block; padding: 4px 0 }
 aside p { margin: 10px 0; color: var(--soft); font-size: .9rem }
 input[type=search] { width: 100%; background: var(--field) }
 .pick { display: flex; gap: 8px; margin-top: 8px } .pick select { flex: 1; min-width: 0 }

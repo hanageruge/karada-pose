@@ -70,11 +70,11 @@ export class Pose {
 /** Written by hand as joint angles in degrees: [bend forward/back x, turn y, sideways z]. One side given = both sides, mirrored. */
 const both = o => Object.fromEntries(Object.entries(o).flatMap(([j, a]) => [[j + 'L', a], [j + 'R', [a[0], -a[1] || 0, -a[2] || 0]]]))
 export const PRESETS = {
-  stand: { title: '直立', ...both({ upperArm: [2, 0, 7], foreArm: [-10, 0, 0], thigh: [0, 5, 3], foot: [0, 4, -3] }) },
-  oneleg: { title: '片脚立ち', steady: true, ...both({ upperArm: [0, 0, 66], foreArm: [-12, 0, 0], hand: [0, 0, 0] }), thighL: [-88, 0, 2], shinL: [88, 0, 0], footL: [8, 0, 0], thighR: [0, 0, 3], footR: [0, 0, -3] },
-  armsup: { title: '両腕挙上', raised: true, ...both({ upperArm: [-172, 0, -6], foreArm: [-6, 0, 0], thigh: [0, 5, 4], foot: [0, 3, -4] }) },
-  squat: { title: 'スクワット', pelvis: [32, 0, 0], chest: [4, 0, 0], head: [-26, 0, 0], ...both({ upperArm: [-122, 0, 6], foreArm: [-8, 0, 0], hand: [0, -70, 0], thigh: [-118, 14, 10], shin: [106, 0, 0], foot: [-20, 0, -8] }) },
-  lunge: { title: 'ランジ', steady: true, pelvis: [4, 0, 0], ...both({ upperArm: [10, 0, 40], foreArm: [-80, 0, 0] }), waist: true, thighL: [-88, 0, 3], shinL: [86, 0, 0], footL: [-2, 0, -3], back: 'R' }
+  stand: { ...both({ upperArm: [2, 0, 7], foreArm: [-10, 0, 0], thigh: [0, 5, 3], foot: [0, 4, -3] }) },
+  oneleg: { steady: true, ...both({ upperArm: [0, 0, 66], foreArm: [-12, 0, 0], hand: [0, 0, 0] }), thighL: [-88, 0, 2], shinL: [88, 0, 0], footL: [8, 0, 0], thighR: [0, 0, 3], footR: [0, 0, -3] },
+  armsup: { raised: true, ...both({ upperArm: [-172, 0, -6], foreArm: [-6, 0, 0], thigh: [0, 5, 4], foot: [0, 3, -4] }) },
+  squat: { pelvis: [32, 0, 0], chest: [4, 0, 0], head: [-26, 0, 0], ...both({ upperArm: [-122, 0, 6], foreArm: [-8, 0, 0], hand: [0, -70, 0], thigh: [-118, 14, 10], shin: [106, 0, 0], foot: [-20, 0, -8] }) },
+  lunge: { steady: true, pelvis: [4, 0, 0], ...both({ upperArm: [10, 0, 40], foreArm: [-80, 0, 0] }), waist: true, thighL: [-88, 0, 3], shinL: [86, 0, 0], footL: [-2, 0, -3], back: 'R' }
 }
 
 /** Share of a bend that has happened after each vertebra, from below, see spine.js. */
@@ -226,17 +226,17 @@ export class Body {
   /** A handle or slider changes the request. Loading, solving and limiting other joints leave it alone. */
   moveGirdle(pose, s, v) {
     const j = 'girdle' + s
-    if (this.limits && pose.rules.lock['blade' + s]) return void this.hits.push([j, '肩甲骨', '固定', null])
+    if (this.limits && pose.rules.lock['blade' + s]) return void this.hits.push([j, 'scapula', 'locked', null])
     const was = pose.girdle[s], g = girdleWithin(v)
     pose.girdle[s] = g
     const used = this.drive(pose, s)[1], end = this.drive(pose, s, undefined, [20, -20])[1], c = this.collarChange(s)
     v.forEach((x, i) => {
       const sign = i ? -1 : 1, toward = (x - was[i]) * sign > 0, key = i ? 'back' : 'up'
-      const move = i ? x < 0 ? '後ろに引く' : '前に出す' : x < 0 ? '下げる' : 'すくめる'
+      const move = i ? x < 0 ? 'retract' : 'protract' : x < 0 ? 'lower' : 'shrug'
       const full = Math.abs(g[i] - used[i]) > .01 && Math.abs(end[i] - used[i]) < .01
       if (this.limits && toward && x * sign > 0 && (full || c[key] >= COLLAR[key] - .01))
-        this.hits.push([j, '肩甲帯（この姿勢）', move, null])
-      else if (Math.abs(x - g[i]) > .3) this.hits.push([j, '肩甲帯', move, Math.abs(g[i])])
+        this.hits.push([j, 'girdleHere', move, null])
+      else if (Math.abs(x - g[i]) > .3) this.hits.push([j, 'girdle', move, Math.abs(g[i])])
     })
   }
   /** [clavicle, shoulder blade] for the skin, both relative to the ribcage. */
@@ -909,7 +909,7 @@ export class Body {
       }
       const r = this.clear(p, { first, drag:true, world }); for (const c of r.met) if (!met.has(c.a + c.b)) met.set(c.a + c.b, c)
       if (upper && p.q[upper].angleTo(pose.q[upper]) > ARM_MAX) {
-        this.hits.push([upper, '肩（この姿勢）', '手を伸ばす', null]); return null
+        this.hits.push([upper, 'shoulderHere', 'reach', null]); return null
       }
       const touch = r.met.some(c => c.skin)
       if (r.left>deep || touch && r.left>0 || r.met.length && (way()>Math.min(hop,free*1.5+.02) || far()>was+.002)) return null
@@ -999,7 +999,7 @@ export class Body {
         pose.q[a].copy(start); pose.q[b].copy(elbow); this.solve(pose); miss = initialGap
       }
       if (miss <= .004) hits = []
-      else if (!pose.rules.lock[a] && !stiff && !hits.some(h => h[1] === '肩（この姿勢）' || h[0] === b)) hits.push([a, '肩（この姿勢）', '手を伸ばす', null])
+      else if (!pose.rules.lock[a] && !stiff && !hits.some(h => h[1] === 'shoulderHere' || h[0] === b)) hits.push([a, 'shoulderHere', 'reach', null])
     }
     this.hits.push(...hits); return miss
   }
@@ -1071,8 +1071,8 @@ export class Body {
   }
   /** Tilts the heel of a standing foot to `to` degrees, + = sole outwards. Shank and thigh turn with it, the pelvis tips (foot.js); what is held passes its part on. */
   tiltHeel(pose, s, to) {
-    const { lock } = pose.rules, k = this['side' + s], t = pose.tread[s], note = (move, deg) => this.hits.push(['foot' + s, '足首', move, deg]); if (lock['foot' + s]) return note('固定', null)
-    if (Math.abs(to) > ROLL) { note(to > 0 ? '足裏を外へ（立ったまま）' : '足裏を内へ（立ったまま）', ROLL); to = clamp(to, -ROLL, ROLL) }
+    const { lock } = pose.rules, k = this['side' + s], t = pose.tread[s], note = (move, deg) => this.hits.push(['foot' + s, 'ankle', move, deg]); if (lock['foot' + s]) return note('locked', null)
+    if (Math.abs(to) > ROLL) { note(to > 0 ? 'eversionLoaded' : 'inversionLoaded', ROLL); to = clamp(to, -ROLL, ROLL) }
     const d = to - t[0]; if (Math.abs(d) < .01) return
     this.onFoot(pose, s, () => {
       const shin = lock['shin' + s] ? 0 : SHARE.shin, thigh = lock['thigh' + s] ? 0 : SHARE.thigh + SHARE.shin - shin; t[0] = to; t[1] += shin * d
@@ -1118,24 +1118,24 @@ export class Body {
 
   /** Which part of the spine, the shoulder and the hip does how much, for the panel. */
   report(pose, id) {
-    const r = Math.round, way = (v, a, b) => r(v) === 0 ? null : (v > 0 ? a : b) + Math.abs(r(v)) + '°', list = (n, ...x) => n + ' ' + (x.filter(Boolean).join('・') || '0°')
-    const say = v => [way(v[0], '前へ', '後ろへ'), way(v[1], '左へひねる', '右へひねる'), way(v[2], '右へ傾く', '左へ傾く')], split = (a, i, low, high, o) => [list(low, ...say(angles(a[i], o))), list(high, ...say(angles(a[i].clone().invert().multiply(a.at(-1)), o)))]
-    if (id === 'head') return split(this.stack(pose).neck, LOWER_NECK, '下位頸椎', '上位頸椎', NOD)
-    if (id === 'chest') return split(this.stack(pose).trunk, LUMBAR, '腰椎', '胸椎')
-    const s = id.at(-1), tip = angles(pose.world().pelvis)[0], pelvis = list('骨盤', way(tip, '前傾', '後傾'))
-    if (id === 'pelvis') return [pelvis, ...split(this.stack(pose).trunk, LUMBAR, '腰椎', '胸椎')]
+    const r = Math.round, way = (v, a, b) => r(v) === 0 ? null : [v > 0 ? a : b, Math.abs(r(v))], list = (n, ...x) => [n, ...x.filter(Boolean)]
+    const say = v => [way(v[0], 'forward', 'backward'), way(v[1], 'turnLeft', 'turnRight'), way(v[2], 'rightTilt', 'leftTilt')], split = (a, i, low, high, o) => [list(low, ...say(angles(a[i], o))), list(high, ...say(angles(a[i].clone().invert().multiply(a.at(-1)), o)))]
+    if (id === 'head') return split(this.stack(pose).neck, LOWER_NECK, 'lowerNeck', 'upperNeck', NOD)
+    if (id === 'chest') return split(this.stack(pose).trunk, LUMBAR, 'lumbar', 'thorax')
+    const s = id.at(-1), tip = angles(pose.world().pelvis)[0], pelvis = list('pelvis', way(tip, 'anterior', 'posterior'))
+    if (id === 'pelvis') return [pelvis, ...split(this.stack(pose).trunk, LUMBAR, 'lumbar', 'thorax')]
     const dir = DOWN.clone().applyQuaternion(pose.q[(/^(hip|knee|foot)/.test(id) ? 'thigh' : 'upperArm') + s])
     if (/^(hip|knee|foot)/.test(id)) {
-      const [roll, turned] = pose.tread[s], [toes, heel] = this.arch(pose, s), high = toes + heel, out = [list('股関節', way(Math.atan2(dir.z, -dir.y) / D, '曲げ', '後ろへ')), pelvis]
-      if (id.startsWith('foot') && Math.abs(high) >= .5) out.unshift(`土踏まず ${high > 0 ? '＋' : '−'}${Math.abs(high).toFixed(1)}mm`)
-      if (id.startsWith('foot') && roll) out.unshift(list('すね', way(turned, '内へ回る', '外へ回る')), list('太もも', way(SHARE.thigh * roll + SHARE.shin * roll - turned, '内へ回る', '外へ回る')))
+      const [roll, turned] = pose.tread[s], [toes, heel] = this.arch(pose, s), high = toes + heel, out = [list('hip', way(Math.atan2(dir.z, -dir.y) / D, 'hipBend', 'backward')), pelvis]
+      if (id.startsWith('foot') && Math.abs(high) >= .5) out.unshift(['arch', high])
+      if (id.startsWith('foot') && roll) out.unshift(list('shin', way(turned, 'inTurn', 'outTurn')), list('thigh', way(SHARE.thigh * roll + SHARE.shin * roll - turned, 'inTurn', 'outTurn')))
       return out
     }
     const { arm: up, now: [b, tilt] } = this.bladeTurn(s, pose)
-    const out = [`腕の高さ ${r(up)}°`, `肩甲骨 上方回旋${r(b)}°・後傾${r(tilt)}°`, `肩関節 ${r(up - b)}°`]
+    const out = [['armHeight', [null, r(up)]], ['scapula', ['upRotation', r(b)], ['posterior', r(tilt)]], ['ballJoint', [null, r(up - b)]]]
     if (id.startsWith('shoulder')) {
       const c = this.collarChange(s)
-      out.push(list('鎖骨（腕を下ろした位置から）', way(c.up, '挙上', '下制'), way(c.back, '後退', '前方へ')))
+      out.push(list('collar', way(c.up, 'elevation', 'depression'), way(c.back, 'retraction', 'protraction')))
     }
     return out
   }

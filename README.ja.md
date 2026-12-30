@@ -3,6 +3,8 @@
 ブラウザで3Dの人物にポーズを付け、絵、棒人間、ポーズのデータとして保存できます。
 **商用を含めて自由に使えます。クレジットの表記はいりません。**（[English](README.md)）
 
+作った人：[@hanageruge](https://x.com/hanageruge)。ブラウザで学べる3D人体解剖「[JINTAI 3D](https://jintai3d.com/)」も作っています。
+
 ![ポーズの一覧と人物](docs/screen.png)
 
 ## 動かし方
@@ -35,3 +37,13 @@ http://localhost:8080 を開きます。このフォルダを表示できるWeb�
 
 この企画で作ったものは、すべて [CC0 1.0](LICENSE) です。体はMakeHuman、骨格はBlender Studio、一部のポーズは公開の素材集から使っていて、どれもCC0です。一覧は `data/sources.json` にあります。
 例外は `vendor/` の [three.js](https://threejs.org)（MITライセンス）だけです。コードを配る時は `vendor/three-LICENSE.txt` を残してください。作った絵には関係しません。
+
+## 作った人
+
+体の動きが目で見てわかる道具を作っています。
+
+- **[JINTAI 3D](https://jintai3d.com/)**：筋肉をはがして、奥の骨や神経、動きのしくみまで見られる3D人体解剖です。ブラウザで、無料、登録なしで使えます。
+- **作者のX**：[@hanageruge](https://x.com/hanageruge)（開発の話など）
+- **JINTAI 3D**：[X](https://x.com/jintai3d) · [Instagram](https://www.instagram.com/jintai3d/) · [YouTube](https://www.youtube.com/@jintai3d) · [TikTok](https://www.tiktok.com/@jintai3d) · [Threads](https://www.threads.com/@jintai3d)
+
+Karada Poseにクレジットの表記はいりません。何か作ったら **#KaradaPose** を付けて投稿してもらえると、見に行きます。気に入ったら、このリポジトリにスターをお願いします。

@@ -17,7 +17,6 @@ export function centre(b) {
 /** Share of the length of a foot that can be used for leaning forwards and back: King 1994 (.60 +- .07 below the age of 60). Sideways the same (ours). */
 export const USABLE = .6
 const PART = [[/^(foot|heel|nav|cub|ray|tip|toe)/, 'foot'], [/^(wrist|finger|metacarpal|handturn)/, 'hand'], [/^(lowerarm|forearm|midarm)/, 'arm'], [/^(upperarm|armbone|shoulder|clavicle|bladebone|collarbone)/, 'shoulder'], [/^lowerleg/, 'shin'], [/^(upperleg|midleg)/, 'thigh'], [/^(root|pelvis|spine05|spine04)/, 'seat'], [/^(spine|breast|v\.)/, 'back']]
-export const PLACE = { heel: 'かかと', fore: '前足部', hand: '手', arm: '前腕', shoulder: '肩', shin: 'ひざ・すね', thigh: 'もも', seat: 'おしり', back: '背中・胸', head: '頭' }
 /** The skin as the floor meets it: `skin` = { J, W, P } as drawn, four bones for each corner. */
 export function flesh(b, { J, W, P }) {
   const n = P.length / 3, id = Array.from({ length: n }, (_, i) => {

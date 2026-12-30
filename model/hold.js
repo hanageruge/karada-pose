@@ -6,8 +6,7 @@
 import { Matrix4, Quaternion as Q, Vector3 as V } from 'three'
 import { GIVE, ball, grasp, lay, rest, rod, bones, oppose, close, padContact } from './grip.js'
 import * as T from 'three'
-import { PLACE } from './ground.js'
-import { near, skinNear, region } from './touch.js'
+import { near, skinNear } from './touch.js'
 import { excess, FINGER_ENDS } from './limits.js'
 
 const D = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x))
@@ -16,9 +15,9 @@ export const ENDS = FINGER_ENDS
 /** A bat: half its thickness at u metres from the end of its knob (own shape, of usual size: handle 24.5 mm, barrel 64 mm, 84 cm). */
 const bat = u => { const s = (a, b) => { const t = clamp((u - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }; return u < .002 ? .0215 : u < .011 ? .0235 : .0122 + .0113 * (1 - s(.011, .021)) + .0010 * s(.2, .34) + .0188 * s(.34, .62) }
 export const TOOLS = {
-  ball: { name: '野球のボール', kind: 'ball', r: .0366, ways: { palm: 'ふつうに握る', seam: '投げる握り（フォーシーム）' } },
-  bat: { name: 'バット', kind: 'rod', long: .84, r: bat, way: { from: .060 } },
-  bar: { name: '棒', kind: 'rod', long: .5, size: [15, 70, 30] }
+  ball: { kind: 'ball', r: .0366, ways: ['palm', 'seam'] },
+  bat: { kind: 'rod', long: .84, r: bat, way: { from: .060 } },
+  bar: { kind: 'rod', long: .5, size: [15, 70, 30] }
 }
 
 /** The way from the numbers of a hand (grip.js) into the body at rest: origin, three directions as columns, and -1 for the hand whose numbers are mirrored. */
@@ -311,7 +310,7 @@ export function trunkHits(b,h,I = toolAt(b,h).invert()) {
 }
 /** The shape of a thing for the 3D library T. */
 export function shape(T, h) {
-  const t = TOOLS[h.tool], g = new T.Group(), add = (geo, color, rough) => { const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color, roughness: rough })); m.castShadow = m.receiveShadow = true; m.userData = { name: 'tool', asset: 'tool/' + h.tool }; m.frustumCulled = false; g.add(m) }
+  const t = TOOLS[h.tool], g = new T.Group(), add = (geo, color, rough) => { const m = new T.Mesh(geo, new T.MeshStandardMaterial({ color, roughness: rough })); m.castShadow = m.receiveShadow = true; m.userData = { asset: 'tool/' + h.tool }; m.frustumCulled = false; g.add(m) }
   if (t.kind === 'ball') {
     add(new T.SphereGeometry(t.r, 48, 32), 0xf3f0e6, .55)
     // the seam: one closed line over the ball, a double row of stitches
@@ -469,22 +468,19 @@ export function takeTool(b,pose,h) {
   return p
 }
 
-const names = ['母指','示指','中指','環指','小指']
 export function readout(b,h,s) {
   const plan = held(b,h,s), contact = touching(b,s,plan), rows = bends(b,plan.angles)
   const parts = contact.gaps.map((g,i) => {
-    const labels = i ? ['基節','中節','末節'] : ['中手骨部','基節','末節']
-    return labels.filter((_,k)=>g[k]<GIVE).join('、') || (i===0 && plan.onFinger ? '指に触れる' : '—')
+    const labels = i ? ['proximal','middle','distal'] : ['metacarpal','proximal','distal']
+    const touch = labels.filter((_,k)=>g[k]<GIVE)
+    return !touch.length && !i && plan.onFinger ? ['finger'] : touch
   })
-  return { palm:contact.palm<GIVE, rows:rows.map((angles,i)=>[names[i],parts[i],
-    ...(i ? angles : [angles[1],'—',angles[2]]).map(v=>typeof v==='number' ? v+'°' : v)]) }
+  return { palm:contact.palm<GIVE, rows:rows.map((angles,i)=>[i,parts[i],
+    ...(i ? angles : [angles[1],null,angles[2]])]) }
 }
 export function notice(b,h) {
   const hits = bumps(b,h)
-  if (!hits.length) return ''
-  const name = id => id==='floor' ? '床' : /^(chest|hip|face|belly)$/.test(id) ? region(id) :
-    (id.endsWith('L')?'左の':id.endsWith('R')?'右の':'') + PLACE[id.replace(/[LR]$/,'')]
-  return [...new Set(hits.map(name))].join('・')+'に当たっています'
+  return hits.length ? [...new Set(hits)] : null
 }
 
 // One index buffer per person. The rest positions, skin weights and skeleton

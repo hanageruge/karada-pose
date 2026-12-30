@@ -5,7 +5,7 @@ import { TOOLS } from './hold.js'
 export const maxBytes = 64 * 1024
 const sides = ['L', 'R']
 function check(ok) {
-  if (!ok) throw Error('ポーズの値が壊れているか、必要な項目がありません。')
+  if (!ok) throw Error('frame.invalid')
 }
 function fields(value, keys, optional = []) {
   check(value && typeof value === 'object' && !Array.isArray(value))
@@ -47,7 +47,7 @@ function tool(t) {
   else check(!('size' in t))
 }
 export function readFrame(p) {
-  if (p?.format !== 'pose-frame/1') throw Error('対応する形式は pose-frame/1 です。')
+  if (p?.format !== 'pose-frame/1') throw Error('frame.format')
   fields(p, ['format', 'root', 'q', 'contacts', 'grip', 'source'], ['t', 'girdle', 'tread', 'auto', 'rules', 'tool'])
   if ('t' in p) number(p.t, 0, 1e7)
   vector(p.root, 3, 10)

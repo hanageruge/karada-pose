@@ -2,9 +2,6 @@
 import { Vector3 as V } from 'three'
 
 const SIDES = 'LR', LONG = ['upperArm', 'ulna', 'radius', 'hand'], LEG = ['thigh', 'cap', 'shin', 'foot']
-export const NAMES = { skull: '頭の骨', neck: '首の骨', ribs: '胸郭', loin: '腰椎', pelvis: '骨盤', collar: '鎖骨', blade: '肩甲骨', upperArm: '上腕骨', ulna: '尺骨', radius: '橈骨', hand: '手の骨', thigh: '大腿骨', cap: '膝蓋骨', shin: 'すねの骨', foot: '足の骨' }
-/** What to call a part: 左の尺骨. */
-export const say = p => (/[LR]$/.test(p) ? p.endsWith('L') ? '左の' : '右の' : '') + NAMES[p.replace(/[LR]$/, '')]
 /** Pairs that can meet. Not in it: neighbours at a joint. How close they come depends on the exact shape of the joint, which a scaled skeleton does not have. */
 export const PAIRS = (() => {
   const out = [], trunk = ['skull', 'neck', 'ribs', 'loin', 'pelvis']
@@ -58,8 +55,6 @@ export function closest(body, a, b, limit = Infinity, parts=body.balls) {
 export const near = (body, limit = 0, pairs = PAIRS, parts=body.balls) => parts ? pairs.map(([a, b]) => closest(body, a, b, limit,parts)).filter(Boolean).sort((x, y) => x.gap - y.gap) : []
 
 // Keep the ball sets separate: near(), closest() and the red rings are bone-only.
-const SOFT = { upper:'上腕', fore:'前腕', palm:'手', shoulder:'肩', chest:'胸', belly:'お腹', hip:'腰', leg:'太もも', calf:'すね', sole:'足', face:'頭' }
-export const region = p => (p.endsWith('L')?'左の':p.endsWith('R')?'右の':'') + SOFT[p.replace(/[LR]$/, '')]
 export const fleshPairs = []
 for (const s of SIDES) {
   const other = s === 'L' ? 'R' : 'L'

@@ -11,14 +11,14 @@ const turn = (x = 0, y = 0, z = 0) => new Q().setFromEuler(new Euler(x * D, y * 
  *  `line` = points of the muscle, `round` = what lies between point i and i + 1, `pulley` = metres per radian that a joint further out adds (adult hand and foot).
  *  `loose`, `end` = the slack pose and the stretched pose. */
 export const MUSCLES = {
-  rf: { name: '大腿直筋', limb: 'leg', line: ['aiis', 'patella'], round: [['hip', 'knee']], loose: { hip: 120 }, end: { hip: 0, knee: 125 }, sure: 'guess', from: ['dillen'], note: '股関節をまっすぐにしたとき、ひざが125°で伸びきるとしています。' },
-  ham: { name: 'ハムストリングス', part: '大腿二頭筋長頭', limb: 'leg', line: ['ischium', 'fibula'], round: [['ham']], loose: { hip: -ROM.hipBack, knee: ROM.knee }, end: { hip: 75 }, sure: 'guess', from: ['murray', 'yildirim', 'youdas'], note: 'ひざを伸ばすと、体幹から測って90°（骨盤の後傾15°をのぞくと、骨盤と太ももの間は75°）で伸びきります。座って前屈したときに骨盤から測った研究では、もっと曲がる人が多くいます（男性80°、女性92°）。' },
-  gas: { name: '腓腹筋', part: '内側頭', limb: 'leg', line: ['condyle', 'heel'], round: [['ham', 'heel']], loose: { knee: ROM.knee, ankle: -ROM.plantar }, end: { ankle: 13 }, loaded: { ankle: 34 }, sure: 'guess', from: ['digiovanni', 'hall', 'chan'], note: 'ひざを伸ばすと、足首は13°、体重をかけたときは推定34°で止まります。' },
-  fhl: { name: '長母趾屈筋', limb: 'leg', line: ['fhl0', 'talus', 'shelf', 'ball', 'hallux'], round: [['heel']], pulley: { toe: .0126 }, loose: { ankle: -ROM.plantar, toe: -35 }, end: { ankle: 20, toe: 45 }, loaded: { ankle: 40, toe: 60 }, sure: 'guess', from: ['michelson', 'goldmann'], note: '足首を上げるほど親指は反りにくくなります。伸びきる位置は、足首20°・親指45°、つま先を立てて体重をかけた姿勢では40°・60°としています。どちらも推定です。' },
-  bic: { name: '上腕二頭筋', part: '長頭', limb: 'arm', line: ['glenoidTop', 'groove', 'tuber'], round: [['head'], ['front']], loose: { shoulder: 120, elbow: 145 }, end: { shoulder: -ROM.shoulderBack, palm: -90 }, only: 'show', sure: 'guess', from: ['nasa'], note: '腕を60°後ろに引き、ひじを伸ばして手のひらを後ろへ向けたところを、伸びきった位置とみています。伸びきる角度の研究が見つからないため、動きは止めません。' },
-  tri: { name: '上腕三頭筋', part: '長頭', limb: 'arm', line: ['glenoidLow', 'olecranon'], round: [['below', 'olecranon']], loose: {}, end: { shoulder: 180, elbow: 135 }, sure: 'guess', from: ['nasa'], note: '腕を真上に上げると、ひじは135°で止まるとしています。' },
-  lat: { name: '広背筋', part: '腸骨稜からの線維', limb: 'trunk', line: ['crest', 'side', 'lat'], round: [], loose: { side: -50 }, end: { shoulder: 180, side: 50 }, only: 'show', sure: 'guess', from: ['nasa'], note: '腕を真上に上げて反対側へ50°倒したところを、伸びきった位置とみています。伸びきる角度の研究が見つからないため、動きは止めません。' },
-  fdp: { name: '長指屈筋群', part: '中指の深指屈筋', limb: 'arm', line: ['epicondyle', 'palm', 'knuckle', 'joint2', 'joint3', 'tip'], round: [['wrist']], pulley: { mp: .0131, pip: .0118, dip: .0078 }, loose: { elbow: 145, wrist: -90, grip: 1 }, end: { wrist: 60 }, sure: 'guess', from: ['franko', 'knutson'], note: '手首を60°反らすと指はまっすぐまで、それより反らすと指が曲がります。' }
+  rf: { limb: 'leg', line: ['aiis', 'patella'], round: [['hip', 'knee']], loose: { hip: 120 }, end: { hip: 0, knee: 125 }, sure: 'guess', from: ['dillen'] },
+  ham: { limb: 'leg', line: ['ischium', 'fibula'], round: [['ham']], loose: { hip: -ROM.hipBack, knee: ROM.knee }, end: { hip: 75 }, sure: 'guess', from: ['murray', 'yildirim', 'youdas'] },
+  gas: { limb: 'leg', line: ['condyle', 'heel'], round: [['ham', 'heel']], loose: { knee: ROM.knee, ankle: -ROM.plantar }, end: { ankle: 13 }, loaded: { ankle: 34 }, sure: 'guess', from: ['digiovanni', 'hall', 'chan'] },
+  fhl: { limb: 'leg', line: ['fhl0', 'talus', 'shelf', 'ball', 'hallux'], round: [['heel']], pulley: { toe: .0126 }, loose: { ankle: -ROM.plantar, toe: -35 }, end: { ankle: 20, toe: 45 }, loaded: { ankle: 40, toe: 60 }, sure: 'guess', from: ['michelson', 'goldmann'] },
+  bic: { limb: 'arm', line: ['glenoidTop', 'groove', 'tuber'], round: [['head'], ['front']], loose: { shoulder: 120, elbow: 145 }, end: { shoulder: -ROM.shoulderBack, palm: -90 }, only: 'show', sure: 'guess', from: ['nasa'] },
+  tri: { limb: 'arm', line: ['glenoidLow', 'olecranon'], round: [['below', 'olecranon']], loose: {}, end: { shoulder: 180, elbow: 135 }, sure: 'guess', from: ['nasa'] },
+  lat: { limb: 'trunk', line: ['crest', 'side', 'lat'], round: [], loose: { side: -50 }, end: { shoulder: 180, side: 50 }, only: 'show', sure: 'guess', from: ['nasa'] },
+  fdp: { limb: 'arm', line: ['epicondyle', 'palm', 'knuckle', 'joint2', 'joint3', 'tip'], round: [['wrist']], pulley: { mp: .0131, pip: .0118, dip: .0078 }, loose: { elbow: 145, wrist: -90, grip: 1 }, end: { wrist: 60 }, sure: 'guess', from: ['franko', 'knutson'] }
 }
 const FINGER = { mp: 68, pip: 92, dip: 75 } // bend at a full grip, see Body.solve
 
