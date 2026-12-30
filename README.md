@@ -19,7 +19,7 @@ Then open http://localhost:8080. Any web server that shows this folder works too
 
 ## What is in here
 
-- **1,618 poses** with English and Japanese names: daily life, sports, dance, gestures, exercise
+- **1,824 poses** with English and Japanese names: daily life, sports, dance, gestures, exercise
 - **Two bodies**, a woman and a man, each with a skeleton
 - **A motion model**: joints with a normal range, a shoulder blade and a spine that move along, feet that stay on the floor, bones and limbs that do not enter each other
 - **A small screen** for desktop and phone, in English and Japanese
