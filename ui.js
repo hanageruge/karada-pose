@@ -306,7 +306,17 @@ function shoot(s, c, W, H, white) {
 }
 const save = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9999) }
 const portrait = () => { figure.update(); const c = new T.PerspectiveCamera(30, .75, .05, 60); fit(c, cam.position.clone().sub(orbit.target).normalize(), figure.points(2), .88); figure.update(); light(sun, c, figure.body.at('root')); return c }
-$('png').onclick = () => { const c = portrait(); floor.visible = false; const o = shoot(scene, c, 1536, 2048, $('white').checked); floor.visible = true; refresh(); o.toBlob(b => save(b, 'pose.png')) }
+function picturePNG() {
+  const c = portrait()
+  floor.visible = false
+  try { return shoot(scene, c, 1536, 2048, $('white').checked) }
+  finally { floor.visible = true; refresh() }
+}
+$('png').onclick = () => picturePNG().toBlob(b => b ? save(b, 'pose.png') : note(w.noImage))
+$('shareOpen').onclick = async () => {
+  try { (await import('./share.js')).openShare(lang, w, picturePNG, save) }
+  catch { note(w.noImage) }
+}
 $('stick').onclick = async () => (await import('./stick.js')).stick(figure, portrait, el, refresh, save)
 $('json').onclick = () => save(new Blob([JSON.stringify(figure)], { type: 'application/json' }), 'pose.json')
 $('open').onclick = () => $('file').click()
@@ -355,7 +365,7 @@ speak(); tab('poses'); buttons(); $('loading').textContent = w.loading
 try {
   await person('woman')
   const old = store.get('pose'); if (old && !location.hash) try { const p = JSON.parse(old); readFrame(p); figure.open(p) } catch {}
-  $('loading').remove(); frame(28); list = await read('poses.json')
+  $('loading').remove(); frame(28); $('shareOpen').disabled = false; list = await read('poses.json')
   await figure.hands?.rows(list.poses.filter(r => r.angles).map(r => ({ source: r.id, angles: r.angles, fist: r.fist, handShape: r.handShape }))).catch(() => {}); refresh() // small repairs of single poses
   choices(); fill()
   const go = () => { const r = list.poses.find(r => r.id === decodeURIComponent(location.hash.slice(1))); if (r) take(r,new URLSearchParams(location.search)); else chosen() }

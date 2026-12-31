@@ -47,6 +47,7 @@
     </section>
     <section id="save" role="tabpanel" aria-labelledby="tab-save" hidden>
       <label class="check"><input id="white" type="checkbox"><span data-t="white"></span></label>
+      <button class="wide" id="shareOpen" type="button" data-t="shareOpen" aria-haspopup="dialog" aria-controls="sharing" disabled></button>
       <button class="wide" id="png" type="button" data-t="png"></button>
       <button class="wide" id="stick" type="button" data-t="stick"></button>
       <button class="wide" id="json" type="button" data-t="json"></button>
@@ -58,5 +59,29 @@
     </section>
   </aside>
 </main>
+<dialog id="sharing" aria-labelledby="shareHeading">
+  <div class="shareHead">
+    <h2 id="shareHeading" data-t="shareOpen"></h2>
+    <button id="shareClose" type="button" data-t="close" autofocus></button>
+  </div>
+  <div class="shareBody">
+    <div class="sharePreview">
+      <span id="shareProgress" role="status"></span>
+      <img id="shareImage" alt="" width="1536" height="2048" hidden>
+    </div>
+    <div class="shareEditor">
+      <label for="shareText" data-t="caption"></label>
+      <textarea id="shareText" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      <div class="shareButtons">
+        <button id="shareNative" type="button" data-t="shareImage" hidden></button>
+        <button id="shareSave" type="button" data-t="saveImage" disabled></button>
+        <button id="shareCopy" type="button" data-t="copyText"></button>
+        <button id="shareX" type="button" data-t="postX" aria-describedby="shareHint"></button>
+      </div>
+      <p id="shareHint" data-t="shareHint"></p>
+      <p id="shareFeedback" role="status"></p>
+    </div>
+  </div>
+</dialog>
 <script type="module" src="ui.js"></script>
 </html>

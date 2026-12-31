@@ -3,7 +3,9 @@
 Pose a 3D figure in the browser, then save a picture, a stick figure or the pose itself.
 **Free for any use, also commercial. No credit needed.** ([日本語](README.ja.md))
 
-**[Try it in your browser](https://hanageruge.github.io/karada-pose/)** on your phone or computer. No installation needed.
+**[Try it in your browser](https://hanageruge.com/apps/karada-pose/?lang=en)** on your phone or computer. No installation needed. [GitHub Pages mirror](https://hanageruge.github.io/karada-pose/)
+
+Open **Save** and share your pose. You can edit the caption and `#KaradaPose` before sharing. The X button opens a draft with your text. To include the picture, save the PNG first and attach it on X.
 
 Made by [@hanageruge](https://x.com/hanageruge), who also makes [JINTAI 3D](https://jintai3d.com/en/), human anatomy in 3D in your browser.
 

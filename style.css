@@ -78,3 +78,40 @@ input[type=search] { width: 100%; background: var(--field) }
 @media(max-height:580px){#handPicker .handBar{position:static}}
 
 #adjust #handPicker .handBar{top:0}
+
+/* The preview uses the exact same PNG as the download and native file. */
+#shareOpen, #shareNative, #shareNative[hidden] + #shareSave {
+  background: var(--pick); color: var(--on-pick); border-color: var(--pick); font-weight: 600;
+}
+#sharing {
+  width: min(690px, 94vw); max-width: none; max-height: 94dvh;
+  border: 1px solid var(--line); border-radius: 14px; padding: 0;
+  background: var(--page); color: var(--ink); overscroll-behavior: contain;
+}
+#sharing::backdrop { background: #080d1980 }
+.shareHead {
+  position: sticky; top: 0; display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--page);
+}
+.shareHead h2 { margin: 0; font-size: 1.1rem }
+.shareBody { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); padding: 16px; gap: 16px }
+.sharePreview { display: grid; place-items: center; background: #dfe4eb; border-radius: 8px; min-height: 150px }
+#shareProgress { color: #20242c; padding: 12px }
+#shareProgress:empty, #shareFeedback:empty { display: none }
+#shareImage { width: 100%; height: auto; max-height: 52dvh; object-fit: contain; -webkit-touch-callout: default }
+.shareEditor label { font-weight: 600 }
+#shareText {
+  display: block; width: 100%; margin: 6px 0 12px; padding: 10px;
+  resize: vertical; min-height: 7em; border: 1px solid var(--line); border-radius: 6px;
+  font: 16px/1.45 system-ui,sans-serif; color: inherit; background: var(--field);
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+.shareButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.shareButtons button { padding: 4px }
+#shareNative[hidden] + #shareSave { grid-column: 1/-1 }
+#shareHint, #shareFeedback { margin: 10px 0 0; font-size: .9375rem; line-height: 1.6; color: var(--soft); text-align: left }
+#shareFeedback { color: var(--pick) }
+@media (max-width: 600px) {
+  .shareBody { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 12px }
+  #shareImage { height: clamp(135px, 24dvh, 235px) }
+}
