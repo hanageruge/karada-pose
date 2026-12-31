@@ -9,6 +9,16 @@ Made by [@hanageruge](https://x.com/hanageruge), who also makes [JINTAI 3D](http
 
 ![The pose shelf and the figure](docs/screen.png)
 
+## The Karada Pose series
+
+The engine that poses the human figure in Karada Pose also powers a creature editor and a guide to Japanese gestures. Imagine building a game set in a Japanese castle town.
+
+- [Karada Pose](https://hanageruge.com/en/works/karada-pose) · Pose the hero sprinting across a bridge. Lean the torso forward and extend the trailing leg.
+- [Chimera Pose](https://hanageruge.com/en/works/chimera-pose) · Give a Triceratops a fish’s tail and bring your boss up from the moat.
+- [Karada Pose JP](https://hanageruge.com/works/karada-pose-jp) · Study a samurai drawing a sword. Watch the right hand pull the hilt while the left steadies the scabbard. The 3D guide has English explanations.
+
+For your own game or app, see how to [pose a character](https://hanageruge.com/en/works/karada-pose#integrate) and [swap creature parts](https://hanageruge.com/en/works/chimera-pose#parts).
+
 ## Run it locally
 
 With [Node.js](https://nodejs.org) 22.15 or later, run this command from the project folder. No build step or additional packages are needed.

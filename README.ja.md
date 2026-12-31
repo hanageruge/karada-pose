@@ -9,6 +9,16 @@
 
 ![ポーズの一覧と人物](docs/screen.png)
 
+## Karada Pose シリーズ
+
+Karada Poseの人体ポーズエンジンから、生き物の体を組み替えるツールと、日本のしぐさを集めた3D図鑑が生まれました。たとえば、城下町を舞台にしたゲームを作るなら、こんなふうに使えます。
+
+- [Karada Pose](https://hanageruge.com/works/karada-pose) で、橋を駆ける主人公の上体を前に傾け、地面を蹴った脚を後ろに伸ばす。
+- [Chimera Pose](https://hanageruge.com/works/chimera-pose) で、トリケラトプスに魚の尾をつなぎ、お堀から現れる敵を作る。
+- [Karada Pose JP](https://hanageruge.com/works/karada-pose-jp) で、侍が刀を抜く瞬間を観察。柄を引く右手と鞘を押さえる左手の動きから、和の雰囲気を描く。
+
+自分のゲームやアプリに取り入れるなら、[人体を動かす仕組み](https://hanageruge.com/works/karada-pose#integrate)と[生き物の部位を組み替える仕組み](https://hanageruge.com/works/chimera-pose#parts)も参考にしてください。
+
 ## 自分のPCで動かす
 
 [Node.js](https://nodejs.org) 22.15以上が必要です。ほかに入れるものはありません。
