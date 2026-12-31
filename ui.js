@@ -41,7 +41,7 @@ function paint(s,c) {
 }
 function draw() {
   queued = false; if (!figure) return
-  figure.update(); light(sun, cam, figure.body.at('root'), JSON.stringify([figure, figure.who, look, figure.body.skinSheet.revision, figure.relief?.progress, figure.relief?.axilla]), refresh); paint(scene, cam); drawMarks()
+  figure.update(); light(sun, cam, figure.body.at('root'), JSON.stringify([figure, figure.who, look, figure.body.skinSheet.revision, figure.relief?.progress, figure.relief?.axilla]), refresh); paint(scene, cam); drawMarks(); tour.track()
   if (!figure.requested) {
     const f=figure, before=()=>f.relief?.progress+' '+f.relief?.axilla
     let was
@@ -350,7 +350,10 @@ const tab = id => {
   for (const t of TABS) { $(t).hidden = t !== id; $('tab-' + t).setAttribute('aria-selected', t === id); $('tab-' + t).tabIndex = t === id ? 0 : -1 }
   tour.follow(id)
 }
-const tour = tutorial({ $, tab, orbit, tight })
+const tour = tutorial({
+  $, tab, orbit, tight,
+  dots: () => HANDLES.map(h => ({ id: h.id, ...screen(h.at(figure.body)) }))
+})
 TABS.forEach((t, i) => { $('tab-' + t).onclick = () => tab(t); $('tab-' + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(i + d) % 3]; tab(n); $('tab-' + n).focus() } } })
 
 globalThis.karadaPose = { get figure() { return figure }, HANDLES, screen, refresh, take } // for trying things out in the console

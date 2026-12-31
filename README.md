@@ -5,7 +5,7 @@ Pose a 3D figure in the browser, then save a picture, a stick figure or the pose
 
 **[Try it in your browser](https://hanageruge.com/apps/karada-pose/?lang=en)** on your phone or computer. No installation needed. [GitHub Pages mirror](https://hanageruge.github.io/karada-pose/)
 
-[Try the interactive tutorial](https://hanageruge.com/apps/karada-pose/?tutorial=1&lang=en) or choose **How to use** at the top of the editor. Pick a pose, rotate the view, move a joint, try a hand shape, then save or share your picture. Close the guide at any time to keep working on the same pose.
+[Try the interactive tutorial](https://hanageruge.com/apps/karada-pose/?tutorial=1&lang=en) or choose **How to use** at the top of the editor. Select **Next** to highlight each control and see what it does. Pick a pose, rotate the view, move a joint, try a hand shape, then save or share your picture. Close the guide at any time to keep working on the same pose.
 
 Open **Save** and share your pose. You can edit the caption and `#KaradaPose` before sharing. The X button opens a draft with your text. To include the picture, save the PNG first and attach it on X.
 

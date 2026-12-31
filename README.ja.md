@@ -5,7 +5,7 @@
 
 **[ブラウザで試す](https://hanageruge.com/apps/karada-pose/)**　スマホでもPCでも、インストール不要です。 [GitHub Pages版](https://hanageruge.github.io/karada-pose/)
 
-[使い方を試す](https://hanageruge.com/apps/karada-pose/?tutorial=1)か、画面上の「使い方」を押してください。ポーズを選んで横から眺め、関節を動かし、手の形を変えたら、画像の保存とシェアまで試せます。途中で案内を閉じてもポーズはそのままです。
+[使い方を試す](https://hanageruge.com/apps/karada-pose/?tutorial=1)か、画面上の「使い方」を押してください。「次へ」を押すたびに、操作する場所が光り、その横に説明が出ます。ポーズを選んで横から眺め、関節を動かし、手の形を変えたら、画像の保存とシェアまで試せます。途中で案内を閉じてもポーズはそのままです。
 
 「保存」から「ポーズをシェア」を開くと、投稿文と `#KaradaPose` を編集できます。Xの投稿画面には文章が入るので、画像も載せる場合は先にPNGを保存して添付してください。
 
