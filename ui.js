@@ -6,6 +6,7 @@ import { Figure, HANDLES } from './model/figure.js'
 import { readFrame, maxBytes } from './model/frame.js'
 import { hands } from './hand-words.js'
 import { WORDS } from './words.js'
+import { tutorial } from './tutorial.js'
 import { ICONS } from './icons.js'
 
 const $ = id => document.getElementById(id), V = T.Vector3
@@ -107,10 +108,12 @@ const snap = () => JSON.stringify(figure)
 const checkpoint = () => ({data:snap(),mirrored})
 const begin = () => { before ??= checkpoint() }
 function commit() {
-  const now = snap(); if (before && (before.data !== now || before.mirrored !== mirrored)) { past.push(before); if (past.length > 60) past.shift(); future = [] }
+  const now = snap(), changed = before && (before.data !== now || before.mirrored !== mirrored)
+  if (changed) { past.push(before); if (past.length > 60) past.shift(); future = [] }
   const was=before && JSON.parse(before.data)
   before = null; store.set('pose', now); buttons()
   if (was && (location.hash || was.fist || figure.pose.fist.L || figure.pose.fist.R || mirrored)) link()
+  return changed
 }
 const change = f => { begin(); f(); commit(); values(); refresh() }
 const buttons = () => { $('undo').disabled = !past.length; $('redo').disabled = !future.length }
@@ -153,7 +156,7 @@ addEventListener('pointermove', e => {
   const go = ahead === null; ahead = onPlane(e, drag.plane)?.add(drag.off) ?? ahead
   if (go && ahead) requestAnimationFrame(() => { const to = ahead; ahead = null; if (!drag || !to) return; figure.drag(drag.id, to); stops(); values(); refresh() })
 })
-const drop = e => { if (drag?.pointer !== e.pointerId) return; if (drag.on) { if (ahead) figure.drag(drag.id, ahead); commit(); values(); refresh() } ahead = drag = null; orbit.enabled = true }
+const drop = e => { if (drag?.pointer !== e.pointerId) return; if (drag.on) { if (ahead) figure.drag(drag.id, ahead); if (commit()) tour.mark('joints'); values(); refresh() } ahead = drag = null; orbit.enabled = true }
 addEventListener('pointerup', drop); addEventListener('pointercancel', drop)
 canvas.addEventListener('contextmenu', e => e.preventDefault())
 
@@ -162,8 +165,10 @@ let turns = [], showHands
 const handOpen = $('handOpen'), handPicker = $('handPicker')
 const handText = key => hands[lang][key]
 function closeHands() {
+  if (handPicker.hidden) return
   handPicker.hidden = true
   handOpen.setAttribute('aria-expanded',false)
+  tour.render()
 }
 handOpen.onclick = async () => {
   if (!handPicker.hidden) return closeHands()
@@ -178,6 +183,7 @@ handOpen.onclick = async () => {
   handOpen.setAttribute('aria-expanded',true)
   values()
   handPicker.scrollIntoView({block:'start'})
+  tour.render()
 }
 function choose(id) { part = id; $('part').value = id ?? ''; sliders(); refresh() }
 function sliders() {
@@ -312,9 +318,13 @@ function picturePNG() {
   try { return shoot(scene, c, 1536, 2048, $('white').checked) }
   finally { floor.visible = true; refresh() }
 }
-$('png').onclick = () => picturePNG().toBlob(b => b ? save(b, 'pose.png') : note(w.noImage))
+$('png').onclick = () => picturePNG().toBlob(b => {
+  if (!b) return note(w.noImage)
+  save(b, 'pose.png')
+  tour.mark('save')
+})
 $('shareOpen').onclick = async () => {
-  try { (await import('./share.js')).openShare(lang, w, picturePNG, save) }
+  try { (await import('./share.js')).openShare(lang, w, picturePNG, save); tour.mark('save') }
   catch { note(w.noImage) }
 }
 $('stick').onclick = async () => (await import('./stick.js')).stick(figure, portrait, el, refresh, save)
@@ -327,6 +337,7 @@ $('file').onchange = async e => {
 
 // ---------- words and tabs
 function speak() {
+  tour.language(lang)
   w = WORDS[lang]; document.documentElement.lang = lang; $('lang').textContent = w.other; $('lang').lang = lang === 'ja' ? 'en' : 'ja'
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = w[e.dataset.t]
   for (const e of document.querySelectorAll('[data-aria]')) e.setAttribute('aria-label', w[e.dataset.aria])
@@ -335,7 +346,11 @@ function speak() {
 }
 $('lang').onclick = () => { lang = lang === 'ja' ? 'en' : 'ja'; store.set('lang', lang); speak() }
 const TABS = ['poses', 'adjust', 'save']
-const tab = id => { for (const t of TABS) { $(t).hidden = t !== id; $('tab-' + t).setAttribute('aria-selected', t === id); $('tab-' + t).tabIndex = t === id ? 0 : -1 } }
+const tab = id => {
+  for (const t of TABS) { $(t).hidden = t !== id; $('tab-' + t).setAttribute('aria-selected', t === id); $('tab-' + t).tabIndex = t === id ? 0 : -1 }
+  tour.follow(id)
+}
+const tour = tutorial({ $, tab, orbit, tight })
 TABS.forEach((t, i) => { $('tab-' + t).onclick = () => tab(t); $('tab-' + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(i + d) % 3]; tab(n); $('tab-' + n).focus() } } })
 
 globalThis.karadaPose = { get figure() { return figure }, HANDLES, screen, refresh, take } // for trying things out in the console
@@ -370,4 +385,5 @@ try {
   choices(); fill()
   const go = () => { const r = list.poses.find(r => r.id === decodeURIComponent(location.hash.slice(1))); if (r) take(r,new URLSearchParams(location.search)); else chosen() }
   addEventListener('hashchange', go); go()
+  tour.ready()
 } catch (e) { console.error(e); if ($('loading')) $('loading').textContent = w.failed; else note(w.failed) }
