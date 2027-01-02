@@ -13,6 +13,12 @@ Made by [@hanageruge](https://x.com/hanageruge), who also makes [JINTAI 3D](http
 
 ![The pose shelf and the figure](docs/screen.png)
 
+## Compare the models
+
+Choose **New** or **Classic** at the top to compare the same pose from the same angle. The editor starts with New and remembers your choice in this browser. Switching leaves the saved pose and undo history intact.
+
+With New selected, open **Adjust** to try breathing, surface relief and muscle guides. Hide **Handles** for a clear silhouette. Image exports use the selected model. Muscle shapes and movement are estimates for drawing.
+
 ## The Karada Pose series
 
 The engine that poses the human figure in Karada Pose also powers a creature editor and a guide to Japanese gestures. Imagine building a game set in a Japanese castle town.

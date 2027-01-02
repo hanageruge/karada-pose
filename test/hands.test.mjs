@@ -46,3 +46,34 @@ for(const who of ['woman','man'])test(who+': the new hands are drawn on the skin
   assert(!plain.step&&grip.step)
   for(const v of [0,20,60,100]){grip.set(v);assert(Math.abs(grip.get()-v)<.6,v+' '+grip.get())}
 })
+
+for(const who of ['woman','man'])test(who+': switching surfaces refreshes the fist and its preview without editing the frame',async()=>{
+  const f=await Figure.load(who,json,{bones:true})
+  const hands=create(validate(json('hands.json')))
+  f.useHands(hands)
+  const twin=f.twin()
+  for(const target of [f,twin]){
+    target.setPose({key:'stand'})
+    target.pose.setHand('R','fist')
+    const saved=JSON.stringify(target)
+    const sample=()=>{
+      target.update()
+      const base=target.skin.geometry
+      const positions=f.render([target],()=>target.skin.geometry.attributes.position.array.slice())
+      assert.equal(target.skin.geometry,base)
+      assert.equal(JSON.stringify(target),saved)
+      assert(positions.every(Number.isFinite))
+      return positions
+    }
+    const enhanced=sample(), picker=hands.picker(f,null).body
+    hands.setEnhanced(false)
+    const classic=sample()
+    assert.notEqual(hands.picker(f,null).body,picker)
+    assert(!classic.every((v,i)=>v===enhanced[i]))
+    hands.setEnhanced(true)
+    assert.deepEqual(sample(),enhanced)
+    hands.setEnhanced(false)
+    assert.deepEqual(sample(),classic)
+    hands.setEnhanced(true)
+  }
+})

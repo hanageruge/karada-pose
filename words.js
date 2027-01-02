@@ -1,6 +1,7 @@
 // Every word on the screen, in both languages. `parts` and `turns` go with HANDLES and controls() in model/figure.js.
 export const WORDS = {
   en: {
+    model: 'Model', newModel: 'New', classicModel: 'Classic', grips: 'Handles',
     other: '日本語', undo: 'Undo', redo: 'Redo', flip: 'Mirror', reset: 'Stand', poses: 'Poses', adjust: 'Adjust', save: 'Save',
     stage: 'Figure. Drag a point to move the body, drag beside it to turn the view.', search: 'Search poses', grip: 'Panel height', category: 'Category', kind: 'Kind', all: 'All poses', every: 'All kinds',
     count: n => `${n} poses`, none: 'No pose found. Try another word.', missing: t => t ? `Not shown: ${t}` : 'Props are not shown',
@@ -18,6 +19,7 @@ export const WORDS = {
     turns: { nod: 'Nod', turn: 'Turn', tilt: 'Tilt sideways', bow: 'Bow from hips and back', bend: 'Bend', tip: 'Tip forwards', face: 'Facing', forward: 'Raise forwards', out: 'Raise sideways', rotate: 'Rotate outwards', across: 'Swing to the front', shrug: 'Shrug', reach: 'Reach forwards', palm: 'Turn palm', side: 'Towards little finger', grip: 'Close hand', point: 'Point toes', sole: 'Tilt sole outwards', toes: 'Lift toes' }
   },
   ja: {
+    model: 'モデル', newModel: '新', classicModel: '旧', grips: '操作点',
     other: 'English', undo: '戻す', redo: 'やり直す', flip: '左右反転', reset: '直立', poses: 'ポーズ', adjust: '調整', save: '保存',
     stage: '人物。点をつかむと体が動き、それ以外の場所をなぞると向きが変わります。', search: 'ポーズをさがす', grip: '操作画面の高さ', category: '分類', kind: '種類', all: 'すべてのポーズ', every: 'すべての種類',
     count: n => `${n}件`, none: '見つかりませんでした。別の言葉でさがしてください。', missing: t => t ? `${t}は出ません` : '道具は出ません',

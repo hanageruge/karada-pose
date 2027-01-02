@@ -1,7 +1,10 @@
 // A small screen for model/figure.js: poses, handles, sliders, pictures.
 import * as T from 'three'
 import { OrbitControls } from './vendor/OrbitControls.js'
-import { light } from './model/skin.js'
+import { light, bindPosition } from './model/skin.js'
+import { lineControl } from './line-control.js'
+import { breathControl } from './breath-control.js'
+import { renderModel } from './model-finish.js'
 import { Figure, HANDLES } from './model/figure.js'
 import { readFrame, maxBytes } from './model/frame.js'
 import { hands } from './hand-words.js'
@@ -19,6 +22,7 @@ const hashes = {}, waiting = new Map(), read = name => { if (!waiting.has(name))
       return JSON.parse(new TextDecoder().decode(buf))
     }) }).catch(e => { waiting.delete(name); throw e })); return waiting.get(name) }
 
+let enhanced = store.get('model') !== 'classic'
 const asked = new URLSearchParams(location.search).get('lang') ?? store.get('lang') ?? (navigator.language?.startsWith('ja') ? 'ja' : 'en')
 let lang = asked === 'ja' ? 'ja' : 'en', w = WORDS[lang], figure, look = 'doll', part = null, rows = [], small
 const bare = id => id.replace(/[LR]$/, ''), partName = id => id === bare(id) ? w.parts[id] : w.side(id.at(-1), w.parts[bare(id)])
@@ -36,12 +40,45 @@ cam.position.set(1.9, 1.2, 4)
 const orbit = new OrbitControls(cam, canvas); orbit.target.set(0, .8, 0); orbit.minDistance = 1; orbit.maxDistance = 14; orbit.maxPolarAngle = Math.PI * .62; orbit.addEventListener('change', () => refresh())
 let queued = false
 const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(draw) } }
+const lung = breathControl(() => figure, async f => {
+  const bones = await f.addBones(read)
+  bones.visible = look === 'bones'
+}, refresh, () => lang)
+const lines = lineControl(refresh, () => lang, () => part, () => look)
+function showModel() {
+  $('model-new').setAttribute('aria-pressed', String(enhanced))
+  $('model-classic').setAttribute('aria-pressed', String(!enhanced))
+  $('breathing').hidden = $('muscle-controls').hidden = !enhanced
+}
+function switchModel(next) {
+  if (enhanced === next) return
+  enhanced = next
+  if (!enhanced) lung.play(false)
+  store.set('model', enhanced ? 'new' : 'classic')
+  showModel()
+  // Both bodies and the thumbnail twin share this hand kit. Only the
+  // surface changes; keep the pose, camera, selection and undo stack.
+  figure?.hands?.setEnhanced(enhanced)
+  if (figure) values()
+  invalidatePictures()
+  refresh()
+}
+$('model-new').onclick = () => switchModel(true)
+$('model-classic').onclick = () => switchModel(false)
+showModel()
+
 function paint(s,c) {
-  figure.render([s===scene?figure:small.figure], () => gl.render(s,c))
+  const f = s === scene ? figure : small.figure
+  figure.render([f], () => {
+    if (!enhanced) return gl.render(s,c)
+    const drawSurface = () => renderModel(gl,s,c,f,bindPosition(figure.skin))
+    if (s !== scene) return drawSurface()
+    return lung.render([f], () => lines.draw(gl,c,[f],f.who,drawSurface), lines.active())
+  })
 }
 function draw() {
   queued = false; if (!figure) return
-  figure.update(); light(sun, cam, figure.body.at('root'), JSON.stringify([figure, figure.who, look, figure.body.skinSheet.revision, figure.relief?.progress, figure.relief?.axilla]), refresh); paint(scene, cam); drawMarks(); tour.track()
+  figure.update(); light(sun, cam, figure.body.at('root'), JSON.stringify([figure, figure.who, look, enhanced, enhanced && lung.value(), enhanced && lines.active(), enhanced && lines.profile(), figure.body.skinSheet.revision, figure.relief?.progress, figure.relief?.axilla]), refresh); paint(scene, cam); drawMarks(); tour.track()
   if (!figure.requested) {
     const f=figure, before=()=>f.relief?.progress+' '+f.relief?.axilla
     let was
@@ -51,18 +88,23 @@ function draw() {
       refresh()
       if (f.relief?.progress===1 && was!==before()) {
         was=before()
-        pictures.clear()
-        for (const c of $('list').querySelectorAll('canvas')) see.observe(c)
+        invalidatePictures()
       }
     })).catch(()=>{}))
   }
 }
 const screen = p => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * stage.clientWidth, y: (1 - q.y) / 2 * stage.clientHeight, z: q.z } }
+const grips = $('grips')
+grips.onclick = () => {
+  marks.hidden = !marks.hidden
+  grips.setAttribute('aria-pressed', String(!marks.hidden))
+  tour.render()
+}
 function drawMarks() {
   const c = marks.getContext('2d'), r = marks.width / stage.clientWidth; c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, 9999, 9999)
   for (const h of HANDLES) {
     const p = screen(h.at(figure.body)), on = h.id === part, all = h.id === 'pelvis' // this one carries the whole body
-    c.beginPath(); c.arc(p.x, p.y, on ? 9 : h.small ? 5 : all ? 8 : 6.5, 0, 7); c.fillStyle = all ? '#f08c00' : on ? '#2456c7' : 'rgba(255,255,255,.75)'; c.fill(); c.lineWidth = 2; c.strokeStyle = on ? '#fff' : 'rgba(29,31,35,.7)'; c.stroke()
+    c.beginPath(); c.arc(p.x, p.y, (on ? 7.5 : h.small ? 3.9 : all ? 6.5 : 5.2) * Math.min(1, Math.max(.74, stage.clientHeight / 670)), 0, 7); c.fillStyle = on ? '#2456c7' : all ? '#ffac48' : 'rgba(255,255,255,.58)'; c.fill(); c.lineWidth = on ? 2 : 1.4; c.strokeStyle = on ? '#fff' : 'rgba(16,38,59,.64)'; c.stroke()
   }
 }
 /** Places a camera so that all points fit; `share` = part of the picture they may fill. */
@@ -79,7 +121,7 @@ let home = null
 const tight = () => stage.clientHeight < 220 // room for the figure alone, see style.css
 function frame(view) {
   const dir = view === undefined ? cam.position.clone().sub(orbit.target).normalize() : facing(view)
-  orbit.target.copy(fit(cam, dir, figure.points(3), tight() ? .88 : Math.max(.5, 1 - 130 / stage.clientHeight))); orbit.update(); refresh()
+  orbit.target.copy(fit(cam, dir, figure.points(3), tight() ? .88 : Math.max(.5, 1 - 104 / stage.clientHeight))); orbit.update(); refresh()
   home = { at: orbit.target.clone(), far: cam.position.distanceTo(orbit.target) }
 }
 // A view that was moved closer or aside stays as it is when the space changes.
@@ -140,7 +182,7 @@ const ray = new T.Raycaster(); let drag = null
 const at = e => { const b = stage.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top } }
 const onPlane = (e, plane) => { const p = at(e); ray.setFromCamera(new T.Vector2(p.x / stage.clientWidth * 2 - 1, 1 - p.y / stage.clientHeight * 2), cam); return ray.ray.intersectPlane(plane, new V()) }
 stage.addEventListener('pointerdown', e => {
-  if (!figure || drag || tight() || e.target !== canvas || e.button || !e.isPrimary) return
+  if (marks.hidden || !figure || drag || tight() || e.target !== canvas || e.button || !e.isPrimary) return
   const p = at(e), most = e.pointerType === 'mouse' ? 16 : 28; let best, near = 1e9
   for (const h of HANDLES) { const q = screen(h.at(figure.body)), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < most && d + q.z * 40 < near) { near = d + q.z * 40; best = h } }
   if (!best) return
@@ -221,14 +263,15 @@ const people = {}
 let handKit // one set for the whole visit: the new hands, or the plain ones if they cannot be read
 const load = async who => {
   const [f, kit] = await Promise.all([Figure.load(who, read), handKit ??= Promise.all([import('./model/hands.js'), read('hands.json')]).then(([m, d]) => m.create(m.validate(d))).catch(e => { console.warn(e); return null })])
+  kit?.setEnhanced(enhanced)
   f.useHands(kit); return f
 }
 async function person(who) {
   note(figure ? w.loading : '')
   try { people[who] ??= await load(who) } catch (e) { if (!figure) throw e; return note(w.failed) }
-  note(''); const old = figure, frame = old && snap(); figure = people[who]
-  if (old) { scene.remove(old.mesh); figure.body.limits = old.limits; figure.open(JSON.parse(frame)); figure.toFloor() }
-  scene.add(figure.mesh); small = null; pictures.clear(); await dress(look); sliders(); if (old) { past = []; future = []; buttons(); fill() }
+  note(''); const old = figure, saved = old && snap(), refit = old && !moved(); figure = people[who]
+  if (old) { scene.remove(old.mesh); figure.body.limits = old.limits; figure.open(JSON.parse(saved)); figure.toFloor() }
+  scene.add(figure.mesh); small = null; pictures.clear(); await dress(look); if (refit) frame(); sliders(); if (old) { past = []; future = []; buttons(); fill() }
 }
 
 // ---------- shelf
@@ -272,6 +315,10 @@ function page() {
   more?.disconnect(); if (shown < found.length) { more = new IntersectionObserver(e => e[0].isIntersecting && page(), { root: $('poses'), rootMargin: '400px' }); more.observe($('list').lastElementChild) }
 }
 const see = new IntersectionObserver(all => { for (const e of all) { const i = jobs.indexOf(e.target); if (e.isIntersecting && i < 0) jobs.push(e.target); else if (!e.isIntersecting && i >= 0) jobs.splice(i, 1) } work() }, { root: $('poses') })
+function invalidatePictures() {
+  pictures.clear()
+  for (const c of $('list').querySelectorAll('canvas')) see.observe(c)
+}
 let working = false
 function work() {
   if (working || !figure) return; working = true
@@ -337,6 +384,7 @@ $('file').onchange = async e => {
 
 // ---------- words and tabs
 function speak() {
+  lung.labels(); lines.labels()
   tour.language(lang)
   w = WORDS[lang]; document.documentElement.lang = lang; $('lang').textContent = w.other; $('lang').lang = lang === 'ja' ? 'en' : 'ja'
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = w[e.dataset.t]
@@ -351,7 +399,7 @@ const tab = id => {
   tour.follow(id)
 }
 const tour = tutorial({
-  $, tab, orbit, tight,
+  $, tab, orbit, tight: () => marks.hidden || tight(),
   dots: () => HANDLES.map(h => ({ id: h.id, ...screen(h.at(figure.body)) }))
 })
 TABS.forEach((t, i) => { $('tab-' + t).onclick = () => tab(t); $('tab-' + t).onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (d) { const n = TABS[(i + d) % 3]; tab(n); $('tab-' + n).focus() } } })

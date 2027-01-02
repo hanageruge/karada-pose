@@ -168,6 +168,7 @@ function display(person, fine, keys, extension) {
       for (let i=0; i<table.map.length; i++) if (table.map[i]!=null) rows.push([i,table.map[i]])
       cuts=table.cuts; visible=table.visible
       draw.setIndex(table.index)
+      draw.userData.splitEdges=cuts
     }
     for (const [name,a] of Object.entries(g.attributes)) {
       const data=new a.array.constructor((count+cuts.length)*a.itemSize)
