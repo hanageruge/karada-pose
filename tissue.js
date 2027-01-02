@@ -14,6 +14,11 @@ import {relief as trunk} from './trunk.js'
 import {relief as forearm,wristVolume} from './forearm.js'
 import {relief as lower} from './lower.js'
 
+function ease(x,a,b){
+  const t=Math.min(1,Math.max(0,(x-a)/(b-a)))
+  return t*t*(3-2*t)
+}
+
 const accent=new WeakMap()
 export function withDefinition(copies,draw,profile) {
   const owner=copies[0]
@@ -66,10 +71,17 @@ function plan(g,base) {
 
 // Share curvature between the rings leading up to the bend. Use the
 // supplied region mask. The head, fingers, feet and UVs are untouched.
-function roundBend(P,{offset,next,weld,order,neighbours},blend) {
-  for(let pass=0;pass<3;pass++) {
-    for(let k=0;k<next.length;k++)next[k]=P[k]+offset[k]
-    for(let v=0;v<blend.length;v++) {
+function roundBend(P,{offset,next,weld,order,neighbours},blend,vertices,passes=3) {
+  const count=vertices?.length??blend.length
+  for(let pass=0;pass<passes;pass++) {
+    // Outside a local patch the same fixed boundary is valid for all passes.
+    if(!vertices||!pass){
+      for(let k=0;k<next.length;k++)next[k]=P[k]+offset[k]
+    }else{
+      for(const v of vertices)for(let k=3*v;k<3*v+3;k++)next[k]=P[k]+offset[k]
+    }
+    for(let row=0;row<count;row++) {
+      const v=vertices?vertices[row]:row
       const i=3*v
       if(!blend[v]||weld[v]!==i)continue
       const a=next[i],b=next[i+1],c=next[i+2]
@@ -83,6 +95,45 @@ function roundBend(P,{offset,next,weld,order,neighbours},blend) {
       const amount=blend[v]*(pass===0?.84:.57)/(n||1)
       offset[i]+=amount*x;offset[i+1]+=amount*y;offset[i+2]+=amount*z
     }
+  }
+}
+
+// When the shoulder slides forward out of the fitted range, the skin
+// spanning the anterior fold is pulled by both the arm and the chest.
+// Diffuse that bend across adjacent rings only. Use the rest shoulder
+// to keep the opposite wall of the armpit and the chest out of the mask.
+function roundShoulder(P,t,body){
+  const mix=body.skinSheet?.relief
+  if(!mix)return
+  const {bind,weld,blend}=t
+  const intoChest=body.m[body.ix.spine01].clone().invert()
+  for(let k=0;k<2;k++){
+    const bone=body.ix[k?'upperarm01.R':'upperarm01.L']
+    const socket=body.H[bone],width=Math.abs(socket.x)
+    const reach=body.O[bone].clone().applyMatrix4(intoChest).z-socket.z
+    const amount=ease(reach/width,.055,.285)*ease(mix[k].gain,1,0)
+    if(!amount)continue
+    const cap=t.cap??={weights:new Float32Array(weld.length),sides:[]}
+    if(!cap.sides[k]){
+      const vertices=[],mask=[]
+      for(let v=0;v<weld.length;v++){
+        const i=3*v
+        if(weld[v]!==i)continue
+        const x=bind[i]/socket.x,y=(bind[i+1]-socket.y)/width,z=(bind[i+2]-socket.z)/width
+        if(x<=.77)continue
+        const d=Math.hypot(x-1.08,y+.32,z-.225)
+        const w=ease(x,.77,.96)*ease(d,.63,.25)
+        if(w){vertices.push(v);mask.push(w)}
+      }
+      cap.sides[k]={vertices,mask}
+    }
+    const {vertices,mask}=cap.sides[k]
+    for(let j=0;j<vertices.length;j++){
+      const v=vertices[j],w=amount*mask[j]
+      cap.weights[v]=w
+      blend[v]=Math.max(blend[v],.90*w)
+    }
+    roundBend(P,t,cap.weights,vertices,12)
   }
 }
 
@@ -231,6 +282,7 @@ export function surface(geometry,base,P,N,body,who,part,studio=false,manual=fals
   // through the knee fairing and change the outline below the thigh.
   if(defined)roundBend(P,t,context.adductors)
   if(part==='skin')pressBiceps(context,t)
+  if(defined)roundShoulder(P,t,body)
   protect(P,t)
   normals(P,faces,before)
   normals(next,faces,after)

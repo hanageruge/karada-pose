@@ -243,7 +243,10 @@ function display(person, fine, keys, extension) {
   }
   function active(copy) {
     return detail.progress>0 && copy.body.skinSheet.version==='full' &&
-      copy.body.skinSheet.relief?.some(m=>m.gain>0) &&
+      // A zero weight means no displacement, not a different surface.
+      // Keep the split edges and normal fans on both shoulders while
+      // the user moves the last active shoulder out of the fitted range.
+      copy.body.skinSheet.relief?.length===2 &&
       person.parts.some(m=>m.userData.name==='skin' && (copy===person?m:copy.parts.get(m))?.visible)
   }
   // Limit the lifetime of each swap to the synchronous WebGL pass, even
